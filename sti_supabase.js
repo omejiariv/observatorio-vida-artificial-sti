@@ -581,3 +581,45 @@
     getLayerVisibility
   };
 })();
+
+/* === Enlace mágico de clase (#key=...) — sin guardar llave en GitHub === */
+(() => {
+  function runMagicKey() {
+    const hash = window.location.hash || '';
+    if (!hash || !hash.includes('key=')) return;
+    const params = new URLSearchParams(hash.replace(/^#/, ''));
+    const rawKey = (params.get('key') || '').trim();
+    if (!rawKey) return;
+
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch (_) {}
+
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries++;
+      const input = Array.from(document.querySelectorAll('input')).find(el =>
+        /llave|anon|publishable/i.test(el.placeholder || '')
+      );
+      const btn = (input && input.parentElement && Array.from(input.parentElement.querySelectorAll('button')).find(b => /conectar/i.test(b.textContent || '')))
+        || Array.from(document.querySelectorAll('button')).find(b => /^conectar$/i.test((b.textContent || '').trim()));
+
+      if (input && btn) {
+        clearInterval(timer);
+        input.value = rawKey;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        setTimeout(() => btn.click(), 120);
+      } else if (tries >= 12) {
+        clearInterval(timer);
+      }
+    }, 250);
+  }
+
+  window.addEventListener('hashchange', runMagicKey);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', runMagicKey);
+  } else {
+    runMagicKey();
+  }
+})();
