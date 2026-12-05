@@ -1,4 +1,5 @@
-﻿diag_*.txt
+diag_*.txt
+dfi_*.html
 *.bak
 .DS_Store
 Thumbs.db
