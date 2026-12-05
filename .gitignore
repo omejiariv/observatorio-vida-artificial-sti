@@ -1,0 +1,7 @@
+﻿diag_*.txt
+*.bak
+.DS_Store
+Thumbs.db
+.vscode/
+node_modules/
+Ficha_*.html

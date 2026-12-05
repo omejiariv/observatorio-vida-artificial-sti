@@ -1,0 +1,1466 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Observatorio de Vida Artificial y Seguridad Territorial v5.0</title>
+
+<style>
+
+/* ===== MODO ENFOQUE (+50%) Y PANTALLA COMPLETA EN PANELES ===== */
+  .zoom-btn {
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(15, 23, 42, 0.85);
+    color: var(--accent);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.3;
+    flex-shrink: 0;
+    transition: all 0.14s ease;
+  }
+  .zoom-btn:hover { background: #0284c7; color: #fff; border-color: #7dd3fc; }
+
+  .zoom-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 9, 18, 0.84);
+    backdrop-filter: blur(5px);
+    z-index: 90;
+  }
+
+  .zoom-bar {
+    position: fixed;
+    top: 12px;
+    right: 18px;
+    z-index: 110;
+    display: flex;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    padding: 5px 8px;
+    border-radius: 9px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  }
+
+  .panel-zoomed, .panel-fullscreen {
+    position: fixed !important;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 100 !important;
+    background: var(--panel) !important;
+    border: 1px solid var(--accent) !important;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75) !important;
+    overflow: auto;
+  }
+
+  /* +50% (Enfoque) */
+  .panel-zoomed {
+    width: min(76vw, 1140px) !important;
+    max-height: 86vh !important;
+    padding: 16px !important;
+  }
+
+  /* Pantalla completa */
+  .panel-fullscreen {
+    width: 96vw !important;
+    height: 92vh !important;
+    max-height: 92vh !important;
+    padding: 18px !important;
+    display: flex !important;
+    flex-direction: column;
+  }
+
+  .panel-zoomed canvas#simCanvas {
+    max-width: 100% !important;
+    max-height: 64vh !important;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  .panel-fullscreen canvas#simCanvas {
+    max-width: 100% !important;
+    max-height: 74vh !important;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  .panel-zoomed.mini-chart-card canvas { height: 42vh !important; }
+  .panel-fullscreen.mini-chart-card canvas { height: 78vh !important; }
+  .panel-zoomed .chart-box canvas { height: 56vh !important; }
+  .panel-fullscreen .chart-box canvas { height: 78vh !important; }
+  .panel-zoomed .mini-chart-head, .panel-fullscreen .mini-chart-head { font-size: 0.92rem; margin-bottom: 10px; }
+  .panel-zoomed .mini-chart-head span:last-child, .panel-fullscreen .mini-chart-head span:last-child { font-size: 0.85rem; }
+
+</style>
+
+<style>
+  :root {
+    --bg: #080f1c;
+    --panel: #101a2d;
+    --panel-alt: #16233c;
+    --border: #243758;
+    --text: #e6edf7;
+    --muted: #93a7c6;
+    --accent: #38bdf8;
+    --accent-2: #34d399;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --pollute: #e879f9;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background: radial-gradient(circle at top right, #12233d 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ===== HEADER ===== */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 16px;
+    background: rgba(8, 15, 28, 0.94);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+
+  .brand-wrap { display: flex; align-items: center; gap: 11px; }
+
+  .header-logo {
+    height: 40px;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  }
+
+  .header-logo img { height: 32px; width: auto; display: block; object-fit: contain; }
+
+  .brand h1 {
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .version-tag {
+    font-size: 0.65rem;
+    font-family: var(--mono);
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+
+  .brand p { font-size: 0.72rem; color: var(--muted); }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: var(--panel);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.79rem;
+    font-weight: 600;
+    transition: all 0.16s ease;
+  }
+
+  .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+  .tab-btn.active {
+    background: linear-gradient(135deg, #0284c7, #0d9488);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+  }
+
+  .header-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .btn {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 0.77rem;
+    font-weight: 600;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .btn:hover { border-color: var(--accent); background: #1c2e4c; }
+  .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .btn.primary:hover { background: #0369a1; }
+  .btn.success { background: #059669; border-color: #34d399; color: #fff; }
+  .btn.success:hover { background: #047857; }
+  .btn.warn { background: #b45309; border-color: #fbbf24; color: #fff; }
+  .btn.danger { background: #991b1b; border-color: #f87171; color: #fff; }
+  .btn.ghost { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.45); color: #fde68a; }
+  .btn.sm { padding: 4px 8px; font-size: 0.71rem; }
+
+  /* ===== BARRA SUPERIOR KPIs ===== */
+  .top-strip {
+    width: 100%;
+    max-width: 1860px;
+    margin: 0 auto;
+    padding: 10px 16px 0;
+  }
+
+  .kpi-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+  }
+
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .kpi.alert-card {
+    background: linear-gradient(135deg, rgba(153, 27, 27, 0.28), rgba(16, 26, 45, 0.95));
+    border-color: rgba(248, 113, 113, 0.55);
+  }
+
+  .kpi.ok-card {
+    background: linear-gradient(135deg, rgba(6, 95, 70, 0.25), rgba(16, 26, 45, 0.95));
+    border-color: rgba(52, 211, 153, 0.45);
+  }
+
+  .kpi .label { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.55px; color: var(--muted); }
+  .kpi .value { font-family: var(--mono); font-size: 0.96rem; font-weight: 700; color: var(--text); margin-top: 2px; }
+  .kpi .sub { font-size: 0.67rem; color: var(--muted); margin-top: 1px; }
+
+  /* ===== REJILLA PRINCIPAL ===== */
+  .workspace {
+    flex: 1;
+    width: 100%;
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 10px 16px 14px;
+    display: grid;
+    grid-template-columns: minmax(520px, 1fr) 390px;
+    gap: 12px;
+    align-items: start;
+  }
+
+  .workspace.cockpit {
+    max-width: 1860px;
+    grid-template-columns: minmax(430px, 1.18fr) minmax(380px, 1fr) 375px;
+  }
+
+  @media (max-width: 1360px) {
+    .workspace.cockpit { grid-template-columns: 1fr 1fr; }
+    .workspace.cockpit .col-controls { grid-column: span 2; }
+  }
+
+  @media (max-width: 980px) {
+    .workspace, .workspace.cockpit { grid-template-columns: 1fr; }
+    .workspace.cockpit .col-controls { grid-column: span 1; }
+  }
+
+  .col-map, .col-analytics, .col-controls { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 11px 12px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  }
+
+  .card h2 {
+    font-size: 0.79rem;
+    text-transform: uppercase;
+    letter-spacing: 0.65px;
+    color: var(--accent);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* ===== LIENZO ===== */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; margin-bottom: 8px; }
+  .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+  .slider-inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    border-radius: 7px;
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+
+  input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+
+  input[type="number"] {
+    background: #0b1324;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    width: 94px;
+  }
+
+  select {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 0.77rem;
+    width: 100%;
+    cursor: pointer;
+  }
+
+  .canvas-frame { background: #050a12; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+
+  canvas#simCanvas {
+    display: block;
+    width: 100%;
+    max-width: 792px;
+    max-height: 528px;
+    margin: 0 auto;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .sti-overlay-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 10px;
+    background: rgba(16, 26, 45, 0.95);
+    border-top: 1px solid var(--border);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .chip-btn {
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    color: var(--muted);
+    border-radius: 99px;
+    padding: 3px 9px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s;
+  }
+
+  .chip-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+
+  .canvas-caption {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    background: rgba(11, 18, 32, 0.95);
+    border-top: 1px solid var(--border);
+    font-size: 0.71rem;
+    color: var(--muted);
+  }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 0.69rem; color: #cbd5e1; }
+  .swatch { width: 14px; height: 11px; border-radius: 2px; display: inline-block; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.2); }
+
+  /* Tramas cartográficas */
+  .sw-urbano { background: repeating-linear-gradient(0deg, #fff 0 3px, #dc2626 3px 4px), repeating-linear-gradient(90deg, transparent 0 3px, #dc2626 3px 4px); background-color: #fff; }
+  .sw-colect { background: repeating-linear-gradient(-45deg, #fff 0 2px, #65a30d 2px 4px); }
+  .sw-servid { background: repeating-linear-gradient(45deg, #facc15 0 2px, #dc2626 2px 4px); }
+  .sw-recarga { background: repeating-linear-gradient(-45deg, #1e3a8a 0 2px, #84cc16 2px 3.5px); }
+  .sw-bosque { background: repeating-linear-gradient(0deg, #166534 0 3px, #4d7c0f 3px 4px), repeating-linear-gradient(90deg, #166534 0 3px, #4d7c0f 3px 4px); }
+  .sw-bocatoma { background: radial-gradient(#1d4ed8 1.2px, #93c5fd 1.2px); background-size: 4px 4px; }
+  .sw-caminos { background: repeating-linear-gradient(90deg, #78350f 0 2px, #e5e7eb 2px 3.5px); }
+  .sw-acuifero { background: repeating-linear-gradient(0deg, rgba(56,189,248,0.25) 0 2px, #0284c7 2px 3.5px); }
+  .sw-pozo { background: radial-gradient(#f8fafc 2px, #06b6d4 2.5px); }
+
+  /* ===== DECK ANALÍTICO ===== */
+  .chart-box { background: #070e1b; border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+  canvas#chartCanvas { display: block; width: 100%; height: 130px; }
+
+  .deck-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  @media (max-width: 680px) { .deck-grid { grid-template-columns: 1fr; } }
+
+  .mini-chart-card { background: #070e1b; border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; }
+  .mini-chart-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    white-space: nowrap; overflow: hidden;
+    font-size: 0.66rem; font-weight: 700; color: #cbd5e1; margin-bottom: 4px;
+    text-transform: uppercase; letter-spacing: 0.3px;
+  }
+  .mini-chart-head span:last-child { font-family: var(--mono); font-weight: 600; color: var(--muted); font-size: 0.63rem; text-transform: none; }
+  .mini-chart-card canvas { display: block; width: 100%; height: 112px; }
+
+  .split-analytics { display: grid; grid-template-columns: 1.05fr 1fr; gap: 8px; }
+  @media (max-width: 720px) { .split-analytics { grid-template-columns: 1fr; } }
+  canvas#pyramidCanvas, canvas#liebigCanvas { display: block; width: 100%; height: 212px; }
+
+  /* ===== SUB-PESTAÑAS STI (5 COMPACTAS) ===== */
+  .subtabs {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+    background: #091120;
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-bottom: 9px;
+  }
+
+  .subtab-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 5px 2px;
+    border-radius: 6px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .subtab-btn.active {
+    background: #1d3557;
+    color: #38bdf8;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+  }
+
+  .control-block { margin-bottom: 8px; }
+  .control-block:last-child { margin-bottom: 0; }
+
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.73rem;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .control-label strong { color: var(--text); font-family: var(--mono); }
+
+  .scale-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .scale-pill {
+    flex: 1; min-width: 44px; padding: 4px 4px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted);
+    font-family: var(--mono); font-size: 0.68rem; font-weight: 700; cursor: pointer; text-align: center;
+  }
+  .scale-pill.active, .scale-pill:hover { border-color: var(--accent); color: #fff; background: #075985; }
+
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  .event-log {
+    background: #070e1b; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 9px; max-height: 122px; overflow-y: auto;
+    font-size: 0.7rem; font-family: var(--mono); display: flex; flex-direction: column; gap: 4px;
+  }
+  .log-entry { padding-bottom: 3px; border-bottom: 1px solid rgba(36, 55, 88, 0.45); }
+  .log-entry:last-child { border-bottom: none; padding-bottom: 0; }
+  .log-crit { color: #fca5a5; }
+  .log-warn { color: #fde68a; }
+  .log-info { color: #93c5fd; }
+
+  .rule-row { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; }
+  .rule-tag { width: 20px; font-family: var(--mono); font-weight: 700; color: var(--accent); font-size: 0.8rem; }
+  .rule-pill {
+    flex: 1; height: 26px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel-alt); color: var(--muted); font-family: var(--mono); font-size: 0.76rem; cursor: pointer;
+  }
+  .rule-pill.on { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 700; }
+  .rule-pill.s-on { background: #059669; border-color: #34d399; color: #fff; font-weight: 700; }
+
+  .info-box {
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 0.72rem;
+    color: #cfe4ff;
+  }
+  .info-box strong { color: #fff; }
+
+  details.guide-drawer {
+    background: var(--panel-alt);
+    border: 1px solid #2d466f;
+    border-radius: 9px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  details.guide-drawer summary {
+    cursor: pointer; padding: 7px 10px; font-size: 0.75rem; font-weight: 700;
+    color: #e0f2fe; list-style: none; display: flex; justify-content: space-between;
+    align-items: center; background: rgba(56, 189, 248, 0.1);
+  }
+  details.guide-drawer summary::-webkit-details-marker { display: none; }
+  details.guide-drawer summary::after { content: "▾"; color: var(--accent); }
+  details.guide-drawer[open] summary::after { transform: rotate(180deg); }
+  .guide-content { padding: 8px 10px; font-size: 0.73rem; color: #cbd5e1; border-top: 1px solid var(--border); }
+  .guide-content ul { padding-left: 15px; margin: 5px 0 7px; }
+
+  .moore-box { background: #0b1324; border: 1px solid var(--border); border-radius: 8px; padding: 9px; margin-top: 6px; }
+  .moore-flex { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .moore-grid { display: grid; grid-template-columns: repeat(3, 28px); grid-template-rows: repeat(3, 28px); gap: 3px; flex-shrink: 0; }
+  .moore-cell {
+    border-radius: 4px; border: 1px solid #334155; background: #17243d; color: #94a3b8;
+    font-family: var(--mono); font-size: 0.67rem; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; user-select: none;
+  }
+  .moore-cell.diag { border-style: dashed; }
+  .moore-cell.alive { background: #38bdf8; color: #06101e; border-color: #7dd3fc; }
+  .moore-cell.center { background: #1e293b; border: 2px solid #fbbf24; color: #fbbf24; }
+  .moore-cell.center.alive { background: #34d399; border-color: #a7f3d0; color: #062118; }
+  .moore-readout { font-size: 0.71rem; line-height: 1.38; }
+  .moore-verdict { display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 5px; font-family: var(--mono); font-size: 0.68rem; font-weight: 700; }
+
+  .brush-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .brush-btn {
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--text);
+    border-radius: 7px; padding: 5px 7px; font-size: 0.71rem; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; gap: 6px; text-align: left;
+  }
+  .brush-btn.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); background: #1d3152; }
+
+  .view-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .view-btn {
+    padding: 5px 7px; font-size: 0.72rem; font-weight: 600; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted); cursor: pointer;
+  }
+  .view-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
+
+  .age-grid { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+  .age-row { display: grid; grid-template-columns: 46px 1fr 40px; align-items: center; gap: 6px; font-size: 0.7rem; font-family: var(--mono); }
+  .age-row span:first-child { color: var(--muted); }
+  .age-row span:last-child { text-align: right; color: var(--accent); font-weight: 700; }
+
+  .progress-track { height: 7px; background: #0b1324; border-radius: 99px; overflow: hidden; border: 1px solid var(--border); margin: 5px 0 10px; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.35s ease; }
+  .challenge-list { display: flex; flex-direction: column; gap: 7px; }
+  .challenge-item { border: 1px solid var(--border); background: var(--panel-alt); border-radius: 9px; padding: 9px; }
+  .challenge-item.active { border-color: var(--accent); background: #1a2d4c; }
+  .challenge-item.done { border-color: #10b981; }
+  .challenge-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.79rem; font-weight: 700; }
+  .badge { font-size: 0.64rem; padding: 2px 6px; border-radius: 99px; font-family: var(--mono); background: rgba(148, 163, 184, 0.16); color: var(--muted); }
+  .badge.ok { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); }
+  .challenge-desc { font-size: 0.73rem; color: var(--muted); margin-top: 4px; }
+  .hint-box { margin-top: 6px; padding: 7px; background: rgba(251, 191, 36, 0.09); border: 1px solid rgba(251, 191, 36, 0.28); border-radius: 6px; font-size: 0.72rem; color: #fde68a; display: none; }
+  .hint-box.open { display: block; }
+  .status-banner { padding: 8px 10px; border-radius: 8px; font-size: 0.75rem; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(52, 211, 153, 0.35); color: #a7f3d0; margin-bottom: 8px; }
+
+  .hidden { display: none !important; }
+
+  .app-footer {
+    width: 100%;
+    padding: 8px 16px 12px;
+    border-top: 1px solid rgba(36, 55, 88, 0.55);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.74rem;
+    color: var(--muted);
+    background: rgba(8, 15, 28, 0.65);
+  }
+  .app-footer .author-sign { font-family: var(--mono); font-weight: 700; color: var(--accent); letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand-wrap">
+    <div class="header-logo" title="Corporación CuencaVerde">
+      <img src="https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/imagenes/CuencaVerdeLogo_V1.JPG" alt="Logo CuencaVerde" />
+    </div>
+    <div class="brand">
+      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v6.0</span></h1>
+      <p>Autómatas celulares, ecohidrología espacial, hidrogeología de pozos y Barril de Liebig</p>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-mode="conway">1. Laboratorio Conway</button>
+    <button class="tab-btn" data-mode="cuenca">2. CuencaLab (MDE)</button>
+    <button class="tab-btn" data-mode="taller">3. Taller: 5 Retos</button>
+    <button class="tab-btn" data-mode="sti">4. Seguridad Territorial Integral</button>
+  </nav>
+
+  <div class="header-actions">
+    <button class="btn sm ghost hidden" id="btnFreezeGhost" title="Guardar trayectorias actuales en línea punteada">Congelar A</button>
+    <button class="btn sm" id="btnExportCSV">CSV</button>
+    <button class="btn sm success" id="btnExportJSON" title="Exportar escenario en JSON para SIHCLI-POTER">JSON</button>
+  </div>
+</header>
+
+<section class="top-strip">
+  <div class="kpi-bar" id="kpiBar"></div>
+</section>
+
+<main class="workspace" id="workspace">
+
+  <!-- COLUMNA 1: MAPA / SIMULADOR -->
+  <section class="col-map">
+    <div class="card" style="padding: 10px;">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button class="btn primary" id="btnPlay">Pausar</button>
+          <button class="btn" id="btnStep">Paso +1</button>
+          <button class="btn" id="btnReset">Reiniciar</button>
+          <button class="btn danger" id="btnClear">Limpiar</button>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="slider-inline">
+            Vel.
+            <input type="range" id="speedSlider" min="1" max="30" value="10" style="width:80px;" />
+            <span id="speedVal" style="font-family:var(--mono); color:var(--text);">10/s</span>
+          </label>
+          <label class="slider-inline" id="wrapControl">
+            <input type="checkbox" id="wrapToggle" checked />
+            Toroide
+          </label>
+        </div>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="simCanvas" width="792" height="528"></canvas>
+
+        <div class="chip-row" id="stiOverlayBar">
+            <button class="chip-btn active" data-stiview="base">Mapa Base (18 capas)</button>
+            <button class="chip-btn" data-stiview="gee">Coberturas (GEE)</button>
+            <button class="chip-btn" data-stiview="aquifer">Acuífero + Pozos</button>
+            <button class="chip-btn" data-stiview="dem">Relieve (DEM)</button>
+            <button class="chip-btn" data-stiview="ppam">Lluvia (PPAM)</button>
+            <button class="chip-btn" data-stiview="isochrone">Isocronas Puente</button>
+            <button class="chip-btn" data-stiview="holdridge">Zonas Holdridge</button>
+          </div>
+
+          <div id="stiProfileBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:5px; padding:5px 7px; background:rgba(15,23,42,0.72); border:1px solid rgba(251,191,36,0.28); border-radius:6px; font-size:0.72rem;">
+            <button class="btn sm" id="btnProfDraw" style="border-color:rgba(251,191,36,0.65); color:#fde68a;" title="Clic en el mapa para trazar línea recta (2 clics) o polilínea quebrada (doble clic para cerrar)">
+              Trazar Perfil
+            </button>
+            <button class="btn sm" id="btnProfFinish" style="display:none; background:#b45309; color:#fff;" title="Cerrar polilínea y calcular perfil">Finalizar</button>
+            <button class="btn sm" id="btnProfUndo" style="display:none;" title="Deshacer último vértice">Deshacer</button>
+            <button class="btn sm" id="btnProfClear" disabled title="Volver al perfil longitudinal automático">Limpiar</button>
+            <span style="color:#475569;">|</span>
+            <label class="slider-inline"><input type="checkbox" id="profLyrDem" checked /><span>DEM</span></label>
+            <label class="slider-inline"><input type="checkbox" id="profLyrAq" checked /><span>Acuíf.</span></label>
+            <label class="slider-inline"><input type="checkbox" id="profLyrPpam" checked /><span>PPAM</span></label>
+            <select id="profBandSel" style="font-size:0.71rem; padding:2px 4px; width:auto;" title="Banda temática inferior del perfil">
+              <option value="cob" selected>Banda: Coberturas</option>
+              <option value="holdridge">Banda: Holdridge</option>
+              <option value="none">Sin banda</option>
+            </select>
+            <button class="btn sm" id="btnProfCsv" disabled style="margin-left:auto;" title="Descargar muestras del perfil en CSV">Perfil CSV</button>
+          </div>
+
+          <span id="stiClockBadge" style="font-family:var(--mono); font-size:0.7rem; color:#38bdf8;">Año 0 · Mes: Ene</span>
+        </div>
+
+        <div class="canvas-caption">
+          <span id="canvasHint">Haz clic o arrastra sobre el lienzo para sembrar o borrar células en vivo.</span>
+          <div class="legend" id="legendBox"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="stdChartCard">
+      <h2>
+        <span id="chartTitle">Evolución temporal</span>
+        <span id="chartSub" style="font-family:var(--mono); font-size:0.72rem; color:var(--muted);">Últimas 180 generaciones</span>
+      </h2>
+      <div class="chart-box">
+        <canvas id="chartCanvas" width="840" height="130"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLUMNA 2: DECK ANALÍTICO + PIRÁMIDE + LIEBIG (PESTAÑA 4) -->
+  <section class="col-analytics hidden" id="colAnalytics">
+    <div class="card" style="padding: 10px;">
+      <h2>
+        <span>Evolución Multivariable del Socio-Ecosistema</span>
+        <span id="ghostBadge" style="font-family:var(--mono); font-size:0.67rem; color:var(--muted);">Sin Escenario A congelado</span>
+      </h2>
+
+      <div class="deck-grid">
+        <div class="mini-chart-card">
+          <div class="mini-chart-head"><span>1. Agua (O/D)</span><span id="lblWaterChart"></span></div>
+          <canvas id="stiChartWater" width="380" height="112"></canvas>
+        </div>
+        <div class="mini-chart-card">
+          <div class="mini-chart-head"><span>2. Población</span><span id="lblPopChart"></span></div>
+          <canvas id="stiChartPop" width="380" height="112"></canvas>
+        </div>
+        <div class="mini-chart-card">
+          <div class="mini-chart-head"><span>3. Maíz / Fríjol</span><span id="lblFoodChart"></span></div>
+          <canvas id="stiChartFood" width="380" height="112"></canvas>
+        </div>
+        <div class="mini-chart-card">
+          <div class="mini-chart-head"><span>4. ISTI · Bosque</span><span id="lblHealthChart"></span></div>
+          <canvas id="stiChartHealth" width="380" height="112"></canvas>
+        </div>
+      </div>
+      <div class="info-box" id="stiNarrativeBox" style="margin-top:8px; line-height:1.38;">
+        <strong>Diagnóstico v5.0:</strong> Listo para simular capacidades Naturales, Infraestructura, Tecnología y Gobernanza.
+      </div>
+    </div>
+
+    <div class="split-analytics">
+      <div class="card" style="padding: 10px;">
+        <h2>
+          <span>Pirámide Etaria Viva</span>
+          <span id="pyramidSub" style="font-family:var(--mono); font-size:0.65rem; color:var(--accent-2);">Año 0</span>
+        </h2>
+        <div class="chart-box">
+          <canvas id="pyramidCanvas" width="420" height="212"></canvas>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 10px;">
+        <h2>
+          <span>Barril de Liebig (Duelas)</span>
+          <span id="liebigSub" style="font-family:var(--mono); font-size:0.65rem; color:var(--warn);">Capacidad Soporte</span>
+        </h2>
+        <div class="chart-box">
+          <canvas id="liebigCanvas" width="400" height="212"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLUMNA 3: CONTROLES -->
+  <aside class="col-controls">
+
+    <!-- PANEL MODO 1: CONWAY -->
+    <div class="card" id="panelConway">
+      <h2>Laboratorio Conway <span id="ruleNotation" style="font-family:var(--mono); color:var(--accent-2);">B3/S23</span></h2>
+      <details class="guide-drawer" open>
+        <summary>Reglas del Juego y Vecindad de Moore</summary>
+        <div class="guide-content">
+          <p>El <strong>Juego de la Vida</strong> (Conway, 1970) evoluciona sin coordinador central a partir de sus vecinas vivas:</p>
+          <ul>
+            <li><strong>Soledad (&lt;2):</strong> muere · <strong>Equilibrio (2–3):</strong> sobrevive (<em>S23</em>).</li>
+            <li><strong>Sobrepoblación (&gt;3):</strong> muere · <strong>Nacimiento (=3):</strong> nace (<em>B3</em>).</li>
+          </ul>
+          <div class="moore-box">
+            <div style="font-weight:700; color:#e0f2fe; font-size:0.73rem;">Helper: Vecindad de Moore (8 vecinas)</div>
+            <div class="moore-flex">
+              <div class="moore-grid" id="mooreGrid"></div>
+              <div class="moore-readout" id="mooreReadout"></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="control-block">
+        <div class="control-label"><span>Semilla clásica</span></div>
+        <select id="patternSelect">
+          <option value="gosper">Cañón de planeadores de Gosper</option>
+          <option value="rpentomino">R-pentomino (Matusalén)</option>
+          <option value="pulsar">Pulsar (Oscilador período 3)</option>
+          <option value="lwss">Nave espacial ligera (LWSS)</option>
+          <option value="glider">Planeador (Glider)</option>
+          <option value="diehard">Diehard (Se extingue en gen 130)</option>
+          <option value="random">Sopa primordial aleatoria (25%)</option>
+        </select>
+      </div>
+
+      <div class="control-block">
+        <div class="control-label"><span>Universo / Regla preconfigurada</span></div>
+        <select id="universeSelect">
+          <option value="B3/S23">Conway Clásico (B3/S23)</option>
+          <option value="B36/S23">HighLife — Replicadores (B36/S23)</option>
+          <option value="B3678/S34678">Día y Noche — Simétrico (B3678/S34678)</option>
+          <option value="B2/S">Semillas — Explosivo (B2/S)</option>
+          <option value="B3/S12345">Laberinto — Autoorganización (B3/S12345)</option>
+          <option value="B3/S45678">Coral — Crecimiento lento (B3/S45678)</option>
+        </select>
+      </div>
+
+      <div class="control-block">
+        <div class="control-label"><span>Editor de reglas (B/S)</span><span>B = Nace · S = Sobrevive</span></div>
+        <div class="rule-row" id="birthRow"><span class="rule-tag">B</span></div>
+        <div class="rule-row" id="surviveRow"><span class="rule-tag">S</span></div>
+      </div>
+      <div class="info-box" id="conwayNote"></div>
+    </div>
+
+    <!-- PANEL MODO 2: CUENCALAB -->
+    <div class="card hidden" id="panelCuenca">
+      <h2>CuencaLab <span style="font-family:var(--mono); color:var(--accent-2);">MDE + Filtro Ripario</span></h2>
+      <div class="control-block">
+        <div class="control-label"><span>Escenario de microcuenca</span></div>
+        <select id="cuencaScenario">
+          <option value="fragmentada">Microcuenca fragmentada + vertimientos en ladera</option>
+          <option value="urbana">Expansión urbana en valle + presión riparia</option>
+          <option value="cabecera">Cabecera de alta pendiente en restauración</option>
+        </select>
+      </div>
+      <div class="control-block">
+        <div class="control-label"><span>Capa de visualización</span></div>
+        <div class="view-toggle">
+          <button class="view-btn active" id="viewEcoBtn">Cobertura + Pluma</button>
+          <button class="view-btn" id="viewDemBtn">Relieve y Pendientes</button>
+        </div>
+      </div>
+      <div class="control-block">
+        <div class="control-label"><span>Pincel de intervención territorial</span></div>
+        <div class="brush-grid" id="brushGrid">
+          <button class="brush-btn active" data-brush="2"><span class="swatch" style="background:#15803d;"></span>Bosque / Ripario</button>
+          <button class="brush-btn" data-brush="1"><span class="swatch" style="background:#84cc16;"></span>Matorral pionero</button>
+          <button class="brush-btn" data-brush="0"><span class="swatch" style="background:#92400e;"></span>Suelo degradado</button>
+          <button class="brush-btn" data-brush="4"><span class="swatch" style="background:#94a3b8;"></span>Urbano (dinámico)</button>
+          <button class="brush-btn" data-brush="5"><span class="swatch" style="background:#e879f9;"></span>Foco contaminante</button>
+          <button class="brush-btn" data-brush="3"><span class="swatch" style="background:#0284c7;"></span>Cauce / Agua</button>
+        </div>
+      </div>
+      <div class="control-block">
+        <div class="control-label"><span>Precipitación / escorrentía base</span><strong id="rainVal">58%</strong></div>
+        <input type="range" id="rainSlider" min="15" max="100" value="58" style="width:100%;" />
+      </div>
+      <div class="control-block">
+        <div class="control-label"><span>Expansión urbana dinámica</span><strong id="urbanVal">14%</strong></div>
+        <input type="range" id="urbanSlider" min="0" max="45" value="14" style="width:100%;" />
+      </div>
+      <div class="control-block">
+        <div class="control-label"><span>Dispersión natural de semillas</span><strong id="dispVal">42%</strong></div>
+        <input type="range" id="dispSlider" min="10" max="100" value="42" style="width:100%;" />
+      </div>
+      <div class="control-block">
+        <div class="control-label"><span>Perturbación / erosión antrópica</span><strong id="disturbVal">18%</strong></div>
+        <input type="range" id="disturbSlider" min="0" max="60" value="18" style="width:100%;" />
+      </div>
+      <div class="info-box">
+        <strong>Filtro ripario:</strong> Las plumas magenta bajan por máxima pendiente (<strong>D8</strong>). Pinta una barrera de <strong>Bosque / Ripario</strong> antes del cauce.
+      </div>
+    </div>
+
+    <!-- PANEL MODO 3: TALLER -->
+    <div class="card hidden" id="panelTaller">
+      <h2>Taller Progresivo <span id="tallerScore" style="font-family:var(--mono); color:var(--accent-2);">0 / 5</span></h2>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div id="tallerLiveStatus" class="status-banner">Selecciona un reto y pon a prueba tu hipótesis en el lienzo.</div>
+      <div class="challenge-list" id="challengeList"></div>
+    </div>
+
+    <!-- PANEL MODO 4: CABINA TERRITORIAL v4.5 (5 SUB-PESTAÑAS) -->
+    <div class="card hidden" id="panelSTI">
+      <h2>Cabina Territorial <span id="stiScaleTag" style="font-family:var(--mono); color:var(--accent-2); font-size:0.69rem;">50 km² · 100×50</span></h2>
+
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="escenarios">Territ.</button>
+        <button class="subtab-btn" data-subtab="demo">Demo</button>
+        <button class="subtab-btn" data-subtab="clima">Clima</button>
+        <button class="subtab-btn" data-subtab="acuifero">Acuíf.</button>
+        <button class="subtab-btn" data-subtab="infratec">Inf/Tec</button>
+        <button class="subtab-btn" data-subtab="asamblea">Asamb.</button>
+      </div>
+
+      <!-- SUB-PESTAÑA 1: ESCENARIOS, PLANTILLAS, GEOJSON Y MULTIESCALA -->
+      <div id="sub-escenarios">
+        <div class="control-block">
+          <div class="control-label"><span>Escenario preconfigurado</span></div>
+          <select id="stiScenarioSelect">
+            <option value="empty">0. Escenario Cero (Lienzo vacío editable)</option>
+            <option value="cortiocho" selected>1. Cortiocho Clásico (50 km² · 2.400 hab · Neutro)</option>
+            <option value="nino_crisis">2. El Niño Severo + Deforestación (Crisis hídrica)</option>
+            <option value="cambio_climatico">3. Cambio Climático +2.5 °C al 2100 (Estrés térmico)</option>
+            <option value="metropoli">4. Metrópoli Andina (1.000 km² · 1.000.000 hab)</option>
+            <option value="pacto_sostenible">5. Pacto Territorial Sostenible (Embalse + SbN + Estufas)</option>
+            <option value="colapso_libre">6. Límites del Crecimiento (Sin gobernanza ni frenos)</option>
+	    <option value="mixto_periurbano">7. Territorio Mixto / Periurbano (100 km² · 45.000 hab)</option>
+          </select>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label"><span>Plantilla territorial / Mapa base</span></div>
+          <div style="display:flex; gap:5px;">
+            <select id="stiTemplateSelect" style="flex:1;">
+              <option value="cortiocho">Cuenca Cortiocho (Clásica)</option>
+              <option value="valle_aluvial">Valle Aluvial Amplio (Agrícola)</option>
+              <option value="canon_andino">Cañón Andino Empinado (Recarga)</option>
+              <option value="altiplano_humedal">Altiplano / Acuífero Extenso</option>
+              <option value="aleatorio">Cuenca Aleatoria (Procedural)</option>
+              <option value="empty">Lienzo en Blanco (Escenario Cero)</option>
+            </select>
+            <button class="btn sm primary" id="btnGenRandomMap" title="Generar nueva cuenca aleatoria">Aleatoria</button>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label"><span>Cargar mapa con polígonos (GeoJSON)</span></div>
+          <div class="row-2">
+            <button class="btn sm success" id="btnLoadGeo" style="justify-content:center;">Subir .geojson</button>
+            <button class="btn sm" id="btnDownloadGeoSample" style="justify-content:center;">Plantilla .geojson</button>
+          </div>
+          <input type="file" id="stiGeoInput" accept=".geojson,.json" class="hidden" />
+        </div>
+
+        <!-- CONECTOR SUPABASE POSTGIS: CUENCAS REALES IDEAM (v5.1) -->
+        <details class="guide-drawer" open style="margin-top:8px;">
+          <summary>Cuencas Reales IDEAM (Supabase PostGIS)</summary>
+          <div class="guide-content">
+            <div style="display:flex; gap:5px; margin-bottom:6px;">
+              <input type="password" id="stiSupaKey" placeholder="Pega tu llave anon / publishable" style="flex:1; min-width:0;" />
+              <button class="btn sm primary" id="btnSupaConnect" title="Guardar llave localmente y cargar catálogo">Conectar</button>
+            </div>
+            <div class="row-2" style="margin-bottom:6px;">
+              <div>
+                <div class="control-label"><span>Nivel IDEAM</span></div>
+                <select id="stiSupaLevel">
+                  <option value="ah">AH (2)</option>
+                  <option value="zh">ZH (7)</option>
+                  <option value="szh">SZH (28)</option>
+                  <option value="nss1" selected>NSS1 (115)</option>
+                  <option value="nss2">NSS2 (422)</option>
+                  <option value="nss3">NSS3 (1.614)</option>
+                </select>
+              </div>
+              <div>
+                <div class="control-label"><span>Filtrar nombre / cód.</span></div>
+                <input type="text" id="stiSupaFilter" placeholder="Ej. Aburrá, Cocorná..." style="width:100%;" />
+              </div>
+            </div>
+            <div class="control-block" style="margin-bottom:6px;">
+              <div class="control-label"><span>Cuenca disponible</span><strong id="stiSupaCount">Sin conectar</strong></div>
+              <select id="stiSupaBasin" style="width:100%; margin-bottom:6px;">
+              <option value="">— Conecta tu llave para listar cuencas —</option>
+            </select>
+
+            <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:6px;">
+              <div>
+                <label style="display:block; font-size:0.72rem; color:#93a7c6; margin-bottom:2px;">Fuente de coberturas</label>
+                <select id="stiSupaCobSrc" style="width:100%; font-size:0.74rem;">
+                  <option value="cob25" selected>Cob25m Corine 1–13 (Centro Ant. · sin nubes)</option>
+                  <option value="cob2026">Cob2026 GEE Dynamic World (Todo Antioquia)</option>
+                </select>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
+                <label class="slider-inline" style="font-size:0.73rem;" title="Cargar Coberturas, DEM 25m y Precipitación PPAM desde Supabase Storage">
+                  <input type="checkbox" id="stiSupaRealRasters" checked /><span>Rasters reales (Cob+DEM+PPAM)</span>
+                </label>
+                <label class="slider-inline" style="font-size:0.73rem;">
+                  <input type="checkbox" id="stiSupaEmpty" /><span>Lienzo vacío</span>
+                </label>
+              </div>
+              <button class="btn sm success" id="btnSupaLoad" style="width:100%; justify-content:center;">Cargar cuenca real</button>
+            </div>
+
+            <div id="stiSupaStatus" style="font-size:0.72rem; color:#93a7c6; margin-top:4px; line-height:1.3;">
+              Llave guardada solo en este navegador (política RLS de solo lectura).
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:7px; padding-top:6px; border-top:1px solid rgba(148,163,184,0.18); font-size:0.72rem;">
+              <label class="slider-inline"><input type="checkbox" id="stiLyrDrenaje" checked /><span>Red drenaje <strong id="cntDrenaje"></strong></span></label>
+              <label class="slider-inline"><input type="checkbox" id="stiLyrBocatomas" checked /><span>Bocatomas <strong id="cntBocatomas"></strong></span></label>
+              <label class="slider-inline"><input type="checkbox" id="stiLyrCabeceras" checked /><span>Cabeceras <strong id="cntCabeceras"></strong></span></label>
+              <label class="slider-inline"><input type="checkbox" id="stiLyrCentros" checked /><span>C. poblados <strong id="cntCentros"></strong></span></label>
+            </div>
+
+            <button class="btn sm" id="btnOpenGNW" style="width:100%; justify-content:center; margin-top:7px;" title="Abre esta misma cuenca en Global Nature Watch con pérdida, ganancia y remociones de carbono">
+              Ver pérdida arbórea y carbono (Global Nature Watch ↗)
+            </button>
+          </div>
+        </details>
+
+        <div class="control-block">
+          <div class="control-label">
+            <span>Población inicial</span>
+            <input type="number" id="stiInitPop" min="100" max="20000000" step="100" value="2400" />
+          </div>
+          <div class="scale-row" id="popScaleRow">
+            <button class="scale-pill" data-pop="1000">1k</button>
+            <button class="scale-pill active" data-pop="2400">2.4k</button>
+            <button class="scale-pill" data-pop="10000">10k</button>
+            <button class="scale-pill" data-pop="100000">100k</button>
+            <button class="scale-pill" data-pop="1000000">1M</button>
+            <button class="scale-pill" data-pop="10000000">10M</button>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label">
+            <span>Área (km²) y Malla (celdas)</span>
+            <strong id="stiAreaVal">50 km²</strong>
+          </div>
+          <div class="scale-row" id="areaScaleRow">
+            <button class="scale-pill active" data-area="50">50</button>
+            <button class="scale-pill" data-area="100">100</button>
+            <button class="scale-pill" data-area="1000">1.000</button>
+            <button class="scale-pill" data-area="10000">10.000</button>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:5px; align-items:center;">
+            <span style="font-size:0.71rem; color:var(--muted); white-space:nowrap;">Resolución:</span>
+            <select id="stiGridRes">
+            <option value="auto" selected>Automática (HD en cuencas reales)</option>
+            <option value="100x50">100×50 (Estándar · 5.000 celdas)</option>
+            <option value="120x60">120×60 (Media · 7.200 celdas)</option>
+            <option value="200x100">200×100 (Alta HD · 20.000 celdas)</option>
+            <option value="260x130">260×130 (Ultra HD · 33.800 celdas)</option>
+          </select>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label">
+            <span>Pmax logístico (hab)</span>
+            <input type="number" id="stiPmaxInput" min="1000" max="50000000" step="1000" value="20000" />
+          </div>
+          <div class="row-2" style="margin-top:4px;">
+            <select id="stiGrowthModel">
+              <option value="logistic">Logístico (Pmax)</option>
+              <option value="constant">Libre (expon.)</option>
+            </select>
+            <label class="slider-inline" style="justify-content:space-between;">
+              <span>Freno Liebig</span>
+              <input type="checkbox" id="stiFeedbackToggle" checked />
+            </label>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label"><span>Bitácora de límites y crisis</span></div>
+          <div class="event-log" id="stiEventLog">
+            <div class="log-entry log-info">Sistema inicializado en Año 0.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-PESTAÑA 2: DEMOGRAFÍA -->
+      <div id="sub-demo" class="hidden">
+        <div class="control-block">
+          <div class="control-label"><span>Natalidad base (‰)</span><strong id="stiBirthVal">35‰</strong></div>
+          <input type="range" id="stiBirthSlider" min="10" max="50" value="35" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Mortalidad base (‰)</span><strong id="stiDeathVal">29‰</strong></div>
+          <input type="range" id="stiDeathSlider" min="8" max="45" value="29" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Perfil etario inicial (auto-suma 100%)</span></div>
+          <select id="stiAgeProfile">
+            <option value="cortiocho">Piramidal Cortiocho (Tabla base)</option>
+            <option value="bono">Bono demográfico (Adulta joven)</option>
+            <option value="envejecido">Rural envejecido</option>
+            <option value="estacionario">Estacionario / Equilibrado</option>
+          </select>
+          <div class="age-grid" id="ageSlidersBox"></div>
+        </div>
+      </div>
+
+      <!-- SUB-PESTAÑA 3: HIDROCLIMA -->
+      <div id="sub-clima" class="hidden">
+        <div class="control-block">
+          <div class="control-label"><span>Variabilidad interanual (ENSO)</span></div>
+          <select id="stiEnsoMode">
+            <option value="cycle">Ciclo interanual natural (El Niño / La Niña)</option>
+            <option value="neutral">Fase Neutra estable (serie media 20a)</option>
+            <option value="nino">El Niño persistente (-32% lluvia, +1.4 °C)</option>
+            <option value="nina">La Niña intensa (+28% lluvia, riesgo desliz.)</option>
+          </select>
+        </div>
+        <div class="control-block row-2">
+          <button class="btn sm warn" id="btnShockNino" style="justify-content:center;">Shock El Niño (2a)</button>
+          <button class="btn sm primary" id="btnShockNina" style="justify-content:center;">Shock La Niña (2a)</button>
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Cambio Climático: ΔTemp (100 años)</span><strong id="stiCCTempVal">+0.0 °C</strong></div>
+          <input type="range" id="stiCCTemp" min="0" max="3.5" step="0.1" value="0" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Cambio Climático: ΔLluvia (100 años)</span><strong id="stiCCRainVal">0%</strong></div>
+          <input type="range" id="stiCCRain" min="-25" max="25" step="1" value="0" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Régimen bimodal mensual (mm)</span><strong id="stiAnnualRainVal">1.065 mm/año</strong></div>
+          <div class="chart-box" style="padding:4px;">
+            <canvas id="stiRainCanvas" width="330" height="86"></canvas>
+          </div>
+        </div>
+        <div class="info-box" id="stiHoldridgeBox"><strong>Zonas de Vida (Holdridge):</strong> Calculando...</div>
+      </div>
+
+      <!-- SUB-PESTAÑA 4: HIDROGEOLOGÍA (ACUÍFERO + POZOS / ALJIBES) -->
+      <div id="sub-acuifero" class="hidden">
+        <div class="control-block">
+          <div class="control-label"><span>Porosidad efectiva (nₑ)</span><strong id="stiAqPorVal">5%</strong></div>
+          <input type="range" id="stiAqPorosity" min="1" max="30" step="0.5" value="5" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Permeabilidad hidráulica (K)</span><strong id="stiAqPermVal">1.0 m/d</strong></div>
+          <input type="range" id="stiAqPerm" min="0.1" max="20" step="0.1" value="1.0" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Espesor saturado base (b)</span><strong id="stiAqThickVal">1.0 m</strong></div>
+          <input type="range" id="stiAqThick" min="0.5" max="30" step="0.5" value="1.0" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Área efectiva acuífero</span><strong id="stiAqAreaVal">3.0 km²</strong></div>
+          <input type="range" id="stiAqArea" min="0.5" max="150" step="0.5" value="3.0" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Tasa de infiltración / recarga</span><strong id="stiAqInfiltVal">14%</strong></div>
+          <input type="range" id="stiAqInfilt" min="2" max="35" step="1" value="14" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Permisividad bombeo de emergencia</span><strong id="stiAqPumpVal">50%</strong></div>
+          <input type="range" id="stiAqPump" min="0" max="100" step="10" value="50" style="width:100%;" />
+        </div>
+
+        <details class="guide-drawer" open>
+          <summary>Pozos y Aljibes de Extracción (Thiem)</summary>
+          <div class="guide-content">
+            <div class="control-block">
+              <div class="control-label"><span>Caudal por pozo nuevo</span><strong id="stiWellQVal">180 m³/d</strong></div>
+              <input type="range" id="stiWellQ" min="20" max="1200" step="20" value="180" style="width:100%;" />
+            </div>
+            <div class="row-2" style="margin-bottom:6px;">
+              <button class="btn sm primary" id="btnSelectWellTool" style="justify-content:center;">+ Ubicar Pozo</button>
+              <button class="btn sm danger" id="btnClearWells" style="justify-content:center;">Quitar Pozos</button>
+            </div>
+            <div class="info-box" id="stiWellStatsBox">
+              Sin pozos activos. Activa <strong>+ Ubicar Pozo</strong> y haz clic sobre la zona del acuífero (capa azul) para evaluar abatimiento e interferencia.
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- SUB-PESTAÑA 5: INFRAESTRUCTURA vs TECNOLOGÍA (v5.0) -->
+      <div id="sub-infratec" class="hidden">
+        <div class="row-2" style="margin-bottom:8px;">
+          <div>
+            <div class="control-label"><span>Arquetipo territorial</span></div>
+            <select id="stiArchetypeSelect">
+              <option value="rural" selected>Muy Rural</option>
+              <option value="mixto">Mixto (Rururbano)</option>
+              <option value="urbano">Muy Urbano (Metrop.)</option>
+            </select>
+          </div>
+          <div>
+            <div class="control-label"><span>Uso del Embalse</span></div>
+            <select id="stiEmbalseUse">
+              <option value="consumo" selected>Consumo humano</option>
+              <option value="riego">Riego agrícola</option>
+              <option value="energia">Generación energía</option>
+              <option value="multiproposito">Multipropósito</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="guide-drawer" open>
+          <summary>Agua y Saneamiento: PTAP &amp; PTAR</summary>
+          <div class="guide-content">
+            <div class="row-2">
+              <div>
+                <div class="control-label"><span>PTAP Cap. (Infra)</span><strong id="stiPtapCapVal">65%</strong></div>
+                <input type="range" id="stiPtapCap" min="20" max="150" step="5" value="65" style="width:100%;" />
+              </div>
+              <div>
+                <div class="control-label"><span>PTAP Efic. (Tec)</span><strong id="stiPtapEffVal">68%</strong></div>
+                <input type="range" id="stiPtapEff" min="40" max="98" step="2" value="68" style="width:100%;" />
+              </div>
+            </div>
+            <div class="row-2" style="margin-top:6px;">
+              <div>
+                <div class="control-label"><span>PTAR Cob. (Infra)</span><strong id="stiPtarCovVal">15%</strong></div>
+                <input type="range" id="stiPtarCov" min="0" max="100" step="5" value="15" style="width:100%;" />
+              </div>
+              <div>
+                <div class="control-label"><span>PTAR DBO (Tec)</span><strong id="stiPtarEffVal">50%</strong></div>
+                <input type="range" id="stiPtarEff" min="30" max="96" step="2" value="50" style="width:100%;" />
+              </div>
+            </div>
+            <div class="control-block" style="margin-top:6px;">
+              <div class="control-label"><span>Gestión de lodos / biosólidos PTAR</span></div>
+              <select id="stiBiosolidsMode">
+                <option value="relleno" selected>Disposición en Relleno Sanitario</option>
+                <option value="agricultura">Valorización agrícola / restauración</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <details class="guide-drawer" open>
+          <summary>Movilidad: Infraestructura vs Tecnología</summary>
+          <div class="guide-content">
+            <div class="brush-grid" style="margin-bottom:6px;">
+              <label class="slider-inline" style="justify-content:space-between;"><span>Ciclorrutas</span><input type="checkbox" id="stiHasCiclo" /></label>
+              <label class="slider-inline" style="justify-content:space-between;"><span>Autopistas</span><input type="checkbox" id="stiHasAuto" /></label>
+              <label class="slider-inline" style="justify-content:space-between;"><span>Ferrocarril</span><input type="checkbox" id="stiHasRail" /></label>
+              <label class="slider-inline" style="justify-content:space-between;"><span>Metro</span><input type="checkbox" id="stiHasMetro" /></label>
+              <label class="slider-inline" style="justify-content:space-between;"><span>Aeropuerto</span><input type="checkbox" id="stiHasAero" /></label>
+              <label class="slider-inline" style="justify-content:space-between;"><span>Ver capa</span><input type="checkbox" id="stiShowVector" checked /></label>
+            </div>
+            <div class="control-block">
+              <div class="control-label"><span>Eficiencia / Electrificación modal (Tec)</span><strong id="stiMobTechEffVal">35%</strong></div>
+              <input type="range" id="stiMobTechEff" min="15" max="95" step="5" value="35" style="width:100%;" />
+            </div>
+          </div>
+        </details>
+
+        <div class="info-box" id="stiInfraSummary">
+          Indicadores DensUrbam (DHS, pisos, huella vial m²/hab y PM2.5) se actualizan al simular.
+        </div>
+      </div>
+
+      <!-- SUB-PESTAÑA 5: ASAMBLEA, PINCELES DE 18 CAPAS Y BIOENERGÍA -->
+      <div id="sub-asamblea" class="hidden">
+        <div class="control-block">
+          <div class="control-label"><span>Herramienta activa en el mapa</span></div>
+          <div class="brush-grid" id="stiToolGrid">
+            <button class="brush-btn active" data-stitool="paint"><span class="swatch sw-bosque"></span>Pintar Capa</button>
+            <button class="brush-btn" data-stitool="bocatoma"><span class="swatch sw-bocatoma"></span>Mover Bocatoma</button>
+            <button class="brush-btn" data-stitool="bridge"><span class="swatch" style="background:#ef4444;"></span>Mover Puente</button>
+            <button class="brush-btn" data-stitool="embalse"><span class="swatch" style="background:#0369a1;"></span>Embalse (Sí/No)</button>
+            <button class="brush-btn" data-stitool="well"><span class="swatch sw-pozo"></span>Pozo / Aljibe</button>
+            <button class="brush-btn" data-stitool="inspect"><span class="swatch" style="background:#38bdf8;"></span>Inspeccionar</button>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label"><span>Capa a pintar (Escenario Cero o edición)</span></div>
+          <div style="display:flex; gap:5px;">
+            <select id="stiPaintLayer" style="flex:1;">
+              <option value="4" selected>Bosque protector / galería</option>
+              <option value="6">Río / Red hídrica</option>
+              <option value="2">Cultivo de Maíz</option>
+              <option value="3">Cultivo de Fríjol</option>
+              <option value="1">Parcela en descanso</option>
+              <option value="0">Territorio Colectivo</option>
+              <option value="5">Zona de Recarga</option>
+              <option value="aq_add">Acuífero (delimitar zona)</option>
+              <option value="7">Zona Urbana</option>
+              <option value="8">Equipamientos / Escuela</option>
+              <option value="9">Parque comunal</option>
+              <option value="10">Caminos</option>
+              <option value="11">Servidumbres</option>
+              <option value="12">Afloramiento de Carbón</option>
+              <option value="13">Relleno Sanitario</option>
+              <option value="14">Movimientos en Masa</option>
+              <option value="-1">Borrador (vaciar celda)</option>
+            </select>
+            <select id="stiBrushSize" style="width:68px;" title="Tamaño del pincel">
+              <option value="0">1×1</option>
+              <option value="1" selected>3×3</option>
+              <option value="2">5×5</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label"><span>Consumo agua (L/hab-día)</span><strong id="stiWaterConsVal">150 L</strong></div>
+          <input type="range" id="stiWaterCons" min="70" max="220" step="5" value="150" style="width:100%;" />
+        </div>
+        <div class="control-block">
+          <div class="control-label"><span>Salones escolares (40 m²/sal.)</span><strong id="stiSchoolRoomsVal">5 sal. (200 cup.)</strong></div>
+          <input type="range" id="stiSchoolRooms" min="2" max="30" step="1" value="5" style="width:100%;" />
+        </div>
+        <div class="row-2" style="margin-bottom:6px;">
+          <div>
+            <div class="control-label"><span>Compostaje</span><strong id="stiCompostVal">0%</strong></div>
+            <input type="range" id="stiCompost" min="0" max="60" step="5" value="0" style="width:100%;" />
+          </div>
+          <div>
+            <div class="control-label"><span>Tecnif. agro</span><strong id="stiAgriVal">+0%</strong></div>
+            <input type="range" id="stiAgri" min="0" max="80" step="5" value="0" style="width:100%;" />
+          </div>
+        </div>
+
+        <!-- MÓDULO BIOENERGÍA: CARBÓN -> LEÑA Y ESTUFAS EFICIENTES -->
+        <details class="guide-drawer" open>
+          <summary>Bioenergía: Carbón → Leña y Bosque</summary>
+          <div class="guide-content">
+            <div class="control-block">
+              <div class="control-label"><span>Transición energética (ahorro carbón)</span><strong id="stiEnergyVal">0%</strong></div>
+              <input type="range" id="stiEnergy" min="0" max="90" step="5" value="0" style="width:100%;" />
+            </div>
+            <label class="slider-inline" style="justify-content:space-between; width:100%; margin-bottom:6px;">
+              <span>Estufas eficientes (-45% consumo leña)</span>
+              <input type="checkbox" id="stiEffStoves" />
+            </label>
+            <div class="row-2">
+              <div>
+                <div class="control-label"><span>f_sub leña/carb</span><strong id="stiWoodSubVal">2.2</strong></div>
+                <input type="range" id="stiWoodSub" min="1.0" max="3.5" step="0.1" value="2.2" style="width:100%;" />
+              </div>
+              <div>
+                <div class="control-label"><span>Biomasa útil</span><strong id="stiWoodBioVal">120 t/ha</strong></div>
+                <input type="range" id="stiWoodBio" min="60" max="220" step="10" value="120" style="width:100%;" />
+              </div>
+            </div>
+            <div class="row-2" style="margin-top:5px;">
+              <div>
+                <div class="control-label"><span>IMA bosque</span><strong id="stiWoodImaVal">5.0 t/ha·a</strong></div>
+                <input type="range" id="stiWoodIma" min="0" max="12" step="0.5" value="5.0" style="width:100%;" />
+              </div>
+              <div>
+                <div class="control-label"><span>Recup. carbón</span><strong id="stiCoalRecovVal">40%</strong></div>
+                <input type="range" id="stiCoalRecov" min="20" max="70" step="5" value="40" style="width:100%;" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="info-box" id="stiInspectBox">
+          Elige una capa y pinta en el mapa, o selecciona <strong>Bocatoma / Puente / Embalse / Pozo</strong> para ubicar infraestructura.
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="scienceTipCard">
+      <h2>Lectura Científica</h2>
+      <p id="scienceTip" style="font-size:0.75rem; color:var(--muted);"></p>
+    </div>
+  </aside>
+</main>
+
+<footer class="app-footer">
+  <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial · Compatible SIHCLI-POTER</span>
+  <span class="author-sign">omejiar-2026</span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
+<script src="core_engines.js"></script>
+<script src="sti_geo.js"></script>
+<script src="sti_infratech.js"></script>
+<script src="sti_supabase.js"></script>
+<script src="sti_rasters.js"></script>
+<script src="sti_profiles.js"></script>
+<script src="sti_engine.js"></script>
+<script src="sti_ux.js"></script>
+<script src="sti_capas_ext.js"></script>
+<script src="sti_demografia.js"></script>
+<script src="sti_hidro_pecuaria.js"></script>
+<script src="sti_servicios.js"></script>
+<script src="sti_narrativa.js"></script>
+
+<div id="zoomBackdrop" class="zoom-backdrop hidden"></div>
+<div id="zoomBar" class="zoom-bar hidden">
+  <button class="btn sm primary" id="btnZoom50">+50% Enfoque</button>
+  <button class="btn sm" id="btnZoom100">Pantalla completa</button>
+  <button class="btn sm danger" id="btnZoomClose">Cerrar (Esc)</button>
+</div>
+
+<script>
+(() => {
+  const backdrop = document.getElementById('zoomBackdrop');
+  const bar = document.getElementById('zoomBar');
+  const btn50 = document.getElementById('btnZoom50');
+  const btn100 = document.getElementById('btnZoom100');
+  const btnClose = document.getElementById('btnZoomClose');
+  let activeEl = null;
+
+  function openZoom(el, mode = 'zoomed') {
+    if (activeEl && activeEl !== el) closeZoom();
+    activeEl = el;
+    el.classList.remove('panel-zoomed', 'panel-fullscreen');
+    el.classList.add(mode === 'full' ? 'panel-fullscreen' : 'panel-zoomed');
+    backdrop.classList.remove('hidden');
+    bar.classList.remove('hidden');
+    btn50.classList.toggle('primary', mode !== 'full');
+    btn100.classList.toggle('primary', mode === 'full');
+  }
+
+  function closeZoom() {
+    if (!activeEl) return;
+    activeEl.classList.remove('panel-zoomed', 'panel-fullscreen');
+    activeEl = null;
+    backdrop.classList.add('hidden');
+    bar.classList.add('hidden');
+  }
+
+  function addZoomTrigger(headerEl, targetEl, title) {
+    if (!headerEl || !targetEl) return;
+    const b = document.createElement('button');
+    b.className = 'zoom-btn';
+    b.textContent = '⤢';
+    b.title = `Ampliar ${title} (+50% o pantalla completa)`;
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      if (activeEl === targetEl) closeZoom();
+      else openZoom(targetEl, 'zoomed');
+    });
+    headerEl.appendChild(b);
+  }
+
+  // 1. Mapa principal (pestañas 1 a 4)
+  const mapCard = document.querySelector('.col-map > .card');
+  const mapToolbarRight = mapCard ? mapCard.querySelector('.toolbar-group:last-child') : null;
+  addZoomTrigger(mapToolbarRight, mapCard, 'Mapa / Simulador');
+
+  // 2. Los 4 minigráficos del Deck Multivariable
+  document.querySelectorAll('.mini-chart-card').forEach(card => {
+    const head = card.querySelector('.mini-chart-head');
+    const lbl = head ? head.firstElementChild.textContent : 'Gráfico';
+    addZoomTrigger(head, card, lbl);
+  });
+
+  // 3. Pirámide Etaria Viva y Barril de Liebig
+  const pyrCard = document.getElementById('pyramidCanvas')?.closest('.card');
+  const lieCard = document.getElementById('liebigCanvas')?.closest('.card');
+  addZoomTrigger(pyrCard?.querySelector('h2'), pyrCard, 'Pirámide Etaria');
+  addZoomTrigger(lieCard?.querySelector('h2'), lieCard, 'Barril de Liebig');
+
+  btn50.addEventListener('click', () => { if (activeEl) openZoom(activeEl, 'zoomed'); });
+  btn100.addEventListener('click', () => { if (activeEl) openZoom(activeEl, 'full'); });
+  btnClose.addEventListener('click', closeZoom);
+  backdrop.addEventListener('click', closeZoom);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') closeZoom(); });
+})();
+</script>
+
+</body>
+</html>

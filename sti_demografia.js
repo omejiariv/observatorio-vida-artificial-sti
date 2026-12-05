@@ -1,0 +1,870 @@
+/* ============================================================================
+   OBSERVATORIO DE VIDA ARTIFICIAL Y SEGURIDAD TERRITORIAL v5.8 (Final)
+   Módulo: sti_demografia.js
+   - Conecta matriz_maestra_demografica vía RPC obs_cuenca_demografia
+   - Evalúa los 4 modelos (Logístico, Exponencial, Lineal, Polinomial_3) +
+     Auto SIHCLI seguro (protegido contra divergencia cúbica post-2042)
+   - Calibra Población Inicial (2026), Pmax exacto (Log_K), Arquetipo territorial
+     y Pirámide Etaria diferenciada por fracción urbana y tasa r
+   - Reconcilia las 100 cohortes vivas con la ecuación real (con freno Liebig)
+   - Ancla Cabeceras/Centros Poblados de borde al interior del polígono,
+     expande suelo urbano respetando Predios CuencaVerde y pendientes >35%,
+     y resalta en coral las celdas recién urbanizadas (Año t vs. Año 0)
+   ============================================================================ */
+(() => {
+  const BASE_SIM_YEAR = 2026;
+  let demoData = null;
+  let activeRow = null;
+  let urbanRow = null;
+  let ruralRow = null;
+  let modelMode = 'auto';
+  let showSeeds = true;
+
+  let cachedProtKey = '';
+  let cachedProtMask = null;
+  let lastUrbanPop = 0;
+  let pendingUrbanHa = 0;
+  let urbanStats = { seeded: 0, added: 0, blockedPredios: 0, blockedSlope: 0, blockedLogged: 0 };
+  let newUrbanCells = new Set();
+  let lastGridDims = { cols: 200, rows: 100 };
+  let activeSeedsCache = [];
+  let lastSimYear = 0;
+
+  // ================= LLAMADA RPC =================
+  async function callRPC(fnName, body) {
+    const Supa = window.STISupabase;
+    if (!Supa) throw new Error('STISupabase no disponible.');
+    const key = Supa.getApiKey();
+    if (!key) throw new Error('Sin llave Supabase.');
+    const headers = { 'apikey': key, 'Content-Type': 'application/json' };
+    if (key.startsWith('eyJ')) headers['Authorization'] = `Bearer ${key}`;
+    const res = await fetch(`${Supa.SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body || {})
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // ================= EVALUADOR DE ECUACIONES DEMOGRÁFICAS =================
+  function evalRaw(row, year, kind) {
+    if (!row) return NaN;
+    const t = year - (Number(row.anio_base) || 1985);
+    if (kind === 'logistico') {
+      const K = Number(row.log_k) || 0;
+      const a = Number(row.log_a) || 0;
+      const r = Number(row.log_r) || 0;
+      if (K <= 0 || r <= 0) return NaN;
+      return K / (1 + a * Math.exp(-r * t));
+    }
+    if (kind === 'exponencial') {
+      const ea = Number(row.exp_a) || 0;
+      const eb = Number(row.exp_b) || 0;
+      if (ea <= 0) return NaN;
+      return ea * Math.exp(Math.max(-12, Math.min(12, eb * t)));
+    }
+    if (kind === 'lineal') {
+      const m = Number(row.lin_m);
+      const b = Number(row.lin_b);
+      if (!Number.isFinite(m) || !Number.isFinite(b) || (m === 0 && b === 0)) return NaN;
+      return Math.max(0, m * t + b);
+    }
+    if (kind === 'polinomial') {
+      const A = Number(row.poly_a) || 0;
+      const B = Number(row.poly_b) || 0;
+      const C = Number(row.poly_c) || 0;
+      const D = Number(row.poly_d) || 0;
+      if (A === 0 && B === 0 && C === 0 && D === 0) return NaN;
+      return A * t * t * t + B * t * t + C * t + D;
+    }
+    return NaN;
+  }
+
+  function evalPopulation(row, year, mode = modelMode) {
+    if (!row) return NaN;
+    if (mode !== 'auto') {
+      const v = evalRaw(row, year, mode);
+      if (Number.isFinite(v) && v >= 0) return v;
+    }
+
+    const vLog = evalRaw(row, year, 'logistico');
+    if (Number.isFinite(vLog) && vLog > 0) {
+      if (year === BASE_SIM_YEAR && Number(row.pob_2026_exact) > 0) return Number(row.pob_2026_exact);
+      return vLog;
+    }
+
+    const vExp = evalRaw(row, year, 'exponencial');
+    const vPoly = evalRaw(row, year, 'polinomial');
+    const vLin = evalRaw(row, year, 'lineal');
+
+    if (year <= 2042 && Number.isFinite(vPoly) && vPoly > 0) {
+      if (!Number.isFinite(vExp) || (vPoly >= vExp * 0.65 && vPoly <= vExp * 1.45)) {
+        return vPoly;
+      }
+    }
+    if (Number.isFinite(vExp) && vExp > 0) return vExp;
+    if (Number.isFinite(vLin) && vLin > 0) return vLin;
+    return Math.max(10, Number(row.pob_base) || 100);
+  }
+
+  function computePyramidWeights(urbanFrac, rAnual) {
+    const ruralProf = [14.5, 16.0, 14.5, 12.5, 11.5, 10.5, 8.5, 6.0, 4.0, 2.0];
+    const urbanProf = [10.0, 12.5, 16.5, 16.0, 13.5, 11.5, 8.5, 6.0, 3.5, 2.0];
+    const u = Math.max(0, Math.min(1, urbanFrac));
+    const growthBoost = Math.max(-0.15, Math.min(0.22, rAnual * 7));
+    const w = ruralProf.map((rv, i) => {
+      let val = rv * (1 - u) + urbanProf[i] * u;
+      if (i <= 2) val *= (1 + growthBoost);
+      if (i >= 6) val *= (1 - growthBoost * 0.45);
+      return Math.max(0.8, val);
+    });
+    const sum = w.reduce((a, b) => a + b, 0);
+    return w.map(v => Number(((v / sum) * 100).toFixed(2)));
+  }
+
+  function computeSummary(row) {
+    if (!row) return null;
+    const p1985 = Math.max(1, Number(row.pob_base) || evalPopulation(row, 1985));
+    const p2026 = Math.max(10, Math.round(evalPopulation(row, 2026)));
+    const p2027 = Math.max(10, evalPopulation(row, 2027));
+    const p2042 = Math.max(10, Math.round(evalPopulation(row, 2042)));
+    const p2050 = Math.max(10, Math.round(evalPopulation(row, 2050)));
+    const rAnual = (p2027 - p2026) / Math.max(1, p2026);
+
+    const logK = Number(row.log_k) || 0;
+    const pMax = (logK >= p2026 && Number(row.log_r) > 0)
+      ? Math.round(logK)
+      : Math.max(Math.round(p2026 * 1.25), Math.round(p2042 * 1.15), 500);
+
+    let urbanFrac = 0.25;
+    if (urbanRow && ruralRow) {
+      const pu = Math.max(0, evalPopulation(urbanRow, 2026));
+      const pr = Math.max(0, evalPopulation(ruralRow, 2026));
+      if (pu + pr > 0) urbanFrac = pu / (pu + pr);
+    } else {
+      const lyrs = window.STISupabase && window.STISupabase.getActiveLayers && window.STISupabase.getActiveLayers();
+      const nCab = (lyrs && Array.isArray(lyrs.cabeceras_municipales)) ? lyrs.cabeceras_municipales.length : 0;
+      const nCp  = (lyrs && Array.isArray(lyrs.centros_poblados)) ? lyrs.centros_poblados.length : 0;
+      if (p2026 >= 300000) urbanFrac = 0.88;
+      else if (nCab >= 3 || p2026 >= 40000) urbanFrac = 0.52;
+      else if (nCab >= 1) urbanFrac = 0.38;
+      else if (nCp >= 1) urbanFrac = 0.24;
+      else urbanFrac = 0.14;
+    }
+
+    const ab = window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin();
+    const areaKm2 = Math.max(0.5, Number(ab && ab.area_km2) || 50);
+    const densKm2 = p2026 / areaKm2;
+    const suggestedArchetype = (p2026 >= 500000 || densKm2 >= 800 || urbanFrac >= 0.72)
+      ? 'urbano'
+      : ((p2026 >= 50000 || densKm2 >= 120 || urbanFrac >= 0.45) ? 'mixto' : 'rural');
+
+    return {
+      p1985, p2026, p2042, p2050, pMax,
+      rAnualPct: rAnual * 100,
+      urbanFrac,
+      suggestedArchetype,
+      pyramidWeights: computePyramidWeights(urbanFrac, rAnual),
+      usedModel: (modelMode === 'auto')
+        ? ((Number(row.log_k) > 0 && Number(row.log_r) > 0) ? 'Logístico (Auto)' : 'Exponencial/Poly (Auto)')
+        : modelMode
+    };
+  }
+
+  // ================= RECONCILIACIÓN DE COHORTES CON ECUACIÓN MAESTRA =================
+  function reconcileCohorts(popM, popF, prevTotalPop, simYear, stress, feedbackEnabled) {
+    if (!activeRow || !popM || !popF || simYear <= 0 || prevTotalPop <= 10) return false;
+    const eqPrev = evalPopulation(activeRow, BASE_SIM_YEAR + simYear - 1, modelMode);
+    const eqNow  = evalPopulation(activeRow, BASE_SIM_YEAR + simYear, modelMode);
+    if (!Number.isFinite(eqPrev) || !Number.isFinite(eqNow) || eqPrev <= 0 || eqNow < 0) return false;
+
+    const eqRatio = Math.max(0.88, Math.min(1.12, eqNow / eqPrev));
+    let brake = 1.0;
+    if (feedbackEnabled && stress) {
+      const extraMort = Math.max(0, (stress.mortMult || 1) - 1);
+      const birthDrop = Math.max(0, 1 - (stress.birthMult || 1));
+      const mig = Math.max(0, stress.migrationRate || 0);
+      brake = Math.max(0.86, 1 - mig * 0.70 - extraMort * 0.035 - birthDrop * 0.02);
+    }
+
+    const desiredPop = Math.max(10, prevTotalPop * eqRatio * brake);
+    let curTotal = 0;
+    for (let a = 0; a < 100; a++) curTotal += popM[a] + popF[a];
+    if (curTotal <= 1) return false;
+
+    const scale = Math.max(0.75, Math.min(1.30, desiredPop / curTotal));
+    for (let a = 0; a < 100; a++) {
+      popM[a] *= scale;
+      popF[a] *= scale;
+    }
+    return true;
+  }
+
+  // ================= GEOMETRÍA Y BARRERA DE PREDIOS DE CONSERVACIÓN =================
+  function pointInRing(x, y, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1];
+      const xj = ring[j][0], yj = ring[j][1];
+      const hit = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-12) + xi);
+      if (hit) inside = !inside;
+    }
+    return inside;
+  }
+
+  function pointInGeom(lon, lat, geom) {
+    if (!geom) return false;
+    const polys = geom.type === 'Polygon' ? [geom.coordinates]
+      : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
+    for (const rings of polys) {
+      if (!rings || !rings.length || !pointInRing(lon, lat, rings[0])) continue;
+      let inHole = false;
+      for (let h = 1; h < rings.length; h++) {
+        if (pointInRing(lon, lat, rings[h])) { inHole = true; break; }
+      }
+      if (!inHole) return true;
+    }
+    return false;
+  }
+
+  function geomBBox(geom) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const visit = arr => {
+      if (!Array.isArray(arr)) return;
+      if (typeof arr[0] === 'number') {
+        if (arr[0] < minX) minX = arr[0];
+        if (arr[0] > maxX) maxX = arr[0];
+        if (arr[1] < minY) minY = arr[1];
+        if (arr[1] > maxY) maxY = arr[1];
+      } else {
+        for (const sub of arr) visit(sub);
+      }
+    };
+    if (geom && geom.coordinates) visit(geom.coordinates);
+    return { minX, minY, maxX, maxY };
+  }
+
+  function buildProtectedMask(cols, rows, activeBasin) {
+    const ext = window.STICapasExt && window.STICapasExt.getData && window.STICapasExt.getData();
+    const predios = (ext && Array.isArray(ext.predios)) ? ext.predios : [];
+    const vp = activeBasin && activeBasin.viewport;
+    if (!vp || !predios.length) return new Uint8Array(cols * rows);
+
+    const key = `${activeBasin.codigo || ''}_${cols}x${rows}_${predios.length}`;
+    if (cachedProtKey === key && cachedProtMask) return cachedProtMask;
+
+    const mask = new Uint8Array(cols * rows);
+    for (const p of predios) {
+      if (!p || !p.geom) continue;
+      const bb = geomBBox(p.geom);
+      if (!Number.isFinite(bb.minX)) continue;
+      const c0 = Math.max(0, Math.floor(((bb.minX - vp.vxMin) / vp.spanX) * cols));
+      const c1 = Math.min(cols - 1, Math.ceil(((bb.maxX - vp.vxMin) / vp.spanX) * cols));
+      const r0 = Math.max(0, Math.floor(((vp.vyMax - bb.maxY) / vp.spanY) * rows));
+      const r1 = Math.min(rows - 1, Math.ceil(((vp.vyMax - bb.minY) / vp.spanY) * rows));
+
+      let marked = 0;
+      for (let r = r0; r <= r1; r++) {
+        const lat = vp.vyMax - ((r + 0.5) / rows) * vp.spanY;
+        for (let c = c0; c <= c1; c++) {
+          if (mask[r * cols + c]) continue;
+          const lon = vp.vxMin + ((c + 0.5) / cols) * vp.spanX;
+          if (pointInGeom(lon, lat, p.geom)) {
+            mask[r * cols + c] = 1;
+            marked++;
+          }
+        }
+      }
+      if (marked === 0 && Number.isFinite(p.lon) && Number.isFinite(p.lat)) {
+        const cc = Math.max(0, Math.min(cols - 1, Math.floor(((p.lon - vp.vxMin) / vp.spanX) * cols)));
+        const rr = Math.max(0, Math.min(rows - 1, Math.floor(((vp.vyMax - p.lat) / vp.spanY) * rows)));
+        mask[rr * cols + cc] = 1;
+      }
+    }
+
+    cachedProtKey = key;
+    cachedProtMask = mask;
+    return mask;
+  }
+
+  function snapToBasin(r0, c0, cols, rows, grid) {
+    const cr = Math.max(0, Math.min(rows - 1, r0));
+    const cc = Math.max(0, Math.min(cols - 1, c0));
+    if (!grid) return { r: cr, c: cc, snapped: false };
+    if (grid[cr] && grid[cr][cc] !== -2) return { r: cr, c: cc, snapped: (cr !== r0 || cc !== c0) };
+
+    const maxRad = Math.min(40, Math.max(18, Math.round(Math.max(cols, rows) * 0.20)));
+    for (let rad = 1; rad <= maxRad; rad++) {
+      let best = null, bestD2 = Infinity;
+      const rMin = Math.max(0, cr - rad), rMax = Math.min(rows - 1, cr + rad);
+      const cMin = Math.max(0, cc - rad), cMax = Math.min(cols - 1, cc + rad);
+      for (let r = rMin; r <= rMax; r++) {
+        for (let c = cMin; c <= cMax; c++) {
+          if (Math.abs(r - cr) !== rad && Math.abs(c - cc) !== rad) continue;
+          if (grid[r] && grid[r][c] !== -2) {
+            const d2 = (r - r0) * (r - r0) + (c - c0) * (c - c0);
+            if (d2 < bestD2) { bestD2 = d2; best = { r, c, snapped: true }; }
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  function getSeedCells(cols, rows, activeBasin, grid) {
+    const vp = activeBasin && activeBasin.viewport;
+    const lyrs = window.STISupabase && window.STISupabase.getActiveLayers && window.STISupabase.getActiveLayers();
+    if (!vp || !lyrs) return [];
+    const seeds = [];
+    const pushList = (arr, weight, kind) => {
+      if (!Array.isArray(arr)) return;
+      for (const item of arr) {
+        if (!Number.isFinite(item.lon) || !Number.isFinite(item.lat)) continue;
+        const rawC = Math.floor(((item.lon - vp.vxMin) / vp.spanX) * cols);
+        const rawR = Math.floor(((vp.vyMax - item.lat) / vp.spanY) * rows);
+        const hit = snapToBasin(rawR, rawC, cols, rows, grid);
+        if (!hit) continue;
+        const snapLon = vp.vxMin + ((hit.c + 0.5) / cols) * vp.spanX;
+        const snapLat = vp.vyMax - ((hit.r + 0.5) / rows) * vp.spanY;
+        seeds.push({
+          r: hit.r, c: hit.c, snapped: hit.snapped,
+          lon: item.lon, lat: item.lat, snapLon, snapLat,
+          weight, kind, name: item.nombre || ''
+        });
+      }
+    };
+    pushList(lyrs.cabeceras_municipales, 3.0, 'cabecera');
+    pushList(lyrs.centros_poblados, 1.5, 'centro_poblado');
+    return seeds;
+  }
+
+  const HARD_BARRIERS = new Set([-2, 6, 7, 8, 12, 13, 14, 15, 16]);
+
+  function seedInitialUrban({ grid, cols, rows, activeBasin }) {
+    lastUrbanPop = 0;
+    lastSimYear = 0;
+    pendingUrbanHa = 0;
+    newUrbanCells.clear();
+    lastGridDims = { cols, rows };
+    urbanStats = { seeded: 0, added: 0, blockedPredios: 0, blockedSlope: 0, blockedLogged: 0 };
+    if (!grid || !activeBasin || !activeBasin.viewport) { activeSeedsCache = []; return 0; }
+
+    const seeds = getSeedCells(cols, rows, activeBasin, grid);
+    activeSeedsCache = seeds;
+    if (!seeds.length) return 0;
+    const protMask = buildProtectedMask(cols, rows, activeBasin);
+
+    let seeded = 0;
+    for (const s of seeds) {
+      const code = grid[s.r] && grid[s.r][s.c];
+      if (code === -2 || HARD_BARRIERS.has(code)) continue;
+      if (protMask[s.r * cols + s.c]) continue;
+      grid[s.r][s.c] = 7;
+      seeded++;
+    }
+    urbanStats.seeded = seeded;
+    return seeded;
+  }
+
+  function expandUrbanYear({ grid, elevGrid, cols, rows, haPerCell, totalPop, activeBasin, simYear, addLog }) {
+    if (!grid || !activeBasin || !activeBasin.viewport || !Number.isFinite(totalPop)) return null;
+
+    if (simYear < lastSimYear || simYear <= 1 || lastUrbanPop <= 0) {
+      if (simYear < lastSimYear) {
+        newUrbanCells.clear();
+        pendingUrbanHa = 0;
+        urbanStats.added = 0;
+      }
+      lastUrbanPop = totalPop;
+    }
+    lastSimYear = simYear;
+    lastGridDims = { cols, rows };
+
+    const sum = computeSummary(activeRow);
+    const urbanFrac = sum ? sum.urbanFrac : 0.35;
+    const densHabHa = urbanFrac > 0.7 ? 85 : (urbanFrac > 0.4 ? 45 : 28);
+    const cellHa = Math.max(0.2, Number(haPerCell) || 1);
+    const cellMeters = Math.sqrt(cellHa * 10000);
+
+    const deltaPop = Math.max(0, totalPop - lastUrbanPop);
+    lastUrbanPop = totalPop;
+    if (deltaPop > 0) {
+      pendingUrbanHa += (deltaPop * Math.max(0.35, urbanFrac)) / densHabHa;
+    }
+
+    let curUrban = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] === 7) curUrban++;
+      }
+    }
+
+    const targetCells = Math.ceil(((totalPop * urbanFrac) / densHabHa) / cellHa);
+    const needFromTarget = Math.max(0, Math.min(8, targetCells - curUrban));
+    const needFromDelta = Math.floor(pendingUrbanHa / cellHa);
+    if (needFromDelta > 0) pendingUrbanHa -= needFromDelta * cellHa;
+
+    const need = Math.min(16, Math.max(needFromDelta, needFromTarget));
+    if (need <= 0) return null;
+
+    const seeds = getSeedCells(cols, rows, activeBasin, grid);
+    activeSeedsCache = seeds;
+    const protMask = buildProtectedMask(cols, rows, activeBasin);
+
+    const candidates = [];
+    const seen = new Uint8Array(cols * rows);
+    let blockedPrediosNow = 0;
+    let blockedSlopeNow = 0;
+
+    const evalCandidate = (r, c) => {
+      if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+      const idx = r * cols + c;
+      if (seen[idx]) return;
+      seen[idx] = 1;
+
+      const code = grid[r][c];
+      if (HARD_BARRIERS.has(code)) return;
+
+      if (protMask[idx]) {
+        blockedPrediosNow++;
+        return;
+      }
+
+      let slopePct = 8;
+      if (elevGrid && elevGrid[r] && Number.isFinite(elevGrid[r][c])) {
+        const z0 = elevGrid[r][c];
+        let maxDz = 0;
+        const nbs = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+        for (const [nr, nc] of nbs) {
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && elevGrid[nr] && Number.isFinite(elevGrid[nr][nc])) {
+            const dz = Math.abs(elevGrid[nr][nc] - z0);
+            if (dz > maxDz) maxDz = dz;
+          }
+        }
+        slopePct = (maxDz / Math.max(20, cellMeters)) * 100;
+        if (slopePct > 35) {
+          blockedSlopeNow++;
+          return;
+        }
+      }
+
+      let urbNb = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 7) urbNb++;
+        }
+      }
+
+      let seedScore = 0;
+      if (seeds.length) {
+        let bestSeed = 0;
+        for (const s of seeds) {
+          const d = Math.hypot(r - s.r, c - s.c);
+          const sc = (s.weight * 16) / (1 + d * 0.35);
+          if (sc > bestSeed) bestSeed = sc;
+        }
+        seedScore = bestSeed;
+      }
+
+      const landScore = (code === 0 || code === 1) ? 28 : ((code === 2 || code === 3) ? 14 : (code === 4 ? 2 : 8));
+      const flatScore = Math.max(0, 20 - slopePct * 0.55);
+      const score = landScore + seedScore + flatScore + urbNb * 5.5 + Math.random() * 2.5;
+      candidates.push({ r, c, score });
+    };
+
+    for (const s of seeds) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) evalCandidate(s.r + dr, s.c + dc);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] !== 7) continue;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr !== 0 || dc !== 0) evalCandidate(r + dr, c + dc);
+          }
+        }
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    let added = 0;
+    for (let i = 0; i < Math.min(need, candidates.length); i++) {
+      grid[candidates[i].r][candidates[i].c] = 7;
+      newUrbanCells.add(candidates[i].r * cols + candidates[i].c);
+      added++;
+    }
+
+    urbanStats.added += added;
+    urbanStats.blockedPredios = Math.max(urbanStats.blockedPredios, blockedPrediosNow);
+    urbanStats.blockedSlope = Math.max(urbanStats.blockedSlope, blockedSlopeNow);
+
+    const noteEl = document.getElementById('stiDemoApplyNote');
+    if (noteEl && (urbanStats.added > 0 || urbanStats.blockedPredios > 0)) {
+      const blk = urbanStats.blockedPredios > 0 ? ` · ${urbanStats.blockedPredios} celdas protegidas por predios` : '';
+      noteEl.textContent = `Expansión nueva (coral): +${urbanStats.added} celdas urb.${blk}`;
+      noteEl.style.color = '#fda4af';
+    }
+
+    if (blockedPrediosNow > 0 && urbanStats.blockedLogged === 0 && typeof addLog === 'function') {
+      urbanStats.blockedLogged = 1;
+      addLog(`Barrera activa: predios de conservación frenaron expansión urbana en ${blockedPrediosNow} celdas.`, 'info');
+    }
+
+    return { added, blockedPredios: blockedPrediosNow, blockedSlope: blockedSlopeNow };
+  }
+
+  // ================= APLICAR MAGNITUDES REALES A LA CABINA (IDs EXACTOS) =================
+  function applyToCabin(silent = false) {
+    const sum = computeSummary(activeRow);
+    if (!sum) return false;
+
+    const popInp  = document.getElementById('stiInitPop');
+    const pmaxInp = document.getElementById('stiPmaxInput');
+
+    if (popInp) {
+      popInp.value = String(sum.p2026);
+      popInp.dispatchEvent(new Event('input', { bubbles: true }));
+      popInp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (pmaxInp) {
+      pmaxInp.value = String(sum.pMax);
+      pmaxInp.dispatchEvent(new Event('input', { bubbles: true }));
+      pmaxInp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    window.dispatchEvent(new CustomEvent('sti:demo-calibrated', { detail: sum }));
+
+    if (!silent) {
+      const st = document.getElementById('stiDemoApplyNote');
+      if (st) {
+        const uPct = Math.round(sum.urbanFrac * 100);
+        st.textContent = `Calibrado: P(2026)=${sum.p2026.toLocaleString('es-CO')} · Pmax=${sum.pMax.toLocaleString('es-CO')} · ${sum.suggestedArchetype} (${uPct}%)`;
+        st.style.color = '#6ee7b7';
+      }
+    }
+    return true;
+  }
+
+  // ================= VISUALIZACIÓN DE EXPANSIÓN NUEVA Y SEMILLAS =================
+  function renderUrbanSeeds(ctx, ox, oy, mapW, mapH) {
+    const Supa = window.STISupabase;
+    const ab = Supa && Supa.getActiveBasin();
+    if (!ab || !ab.viewport) return;
+
+    if (newUrbanCells.size > 0 && lastGridDims.cols > 0 && lastGridDims.rows > 0) {
+      const cw = mapW / lastGridDims.cols;
+      const ch = mapH / lastGridDims.rows;
+      ctx.save();
+      if (Supa.clipToBasin) Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.56)';
+      ctx.strokeStyle = 'rgba(253, 164, 175, 0.85)';
+      ctx.lineWidth = Math.max(0.6, Math.min(1.3, cw * 0.18));
+      for (const idx of newUrbanCells) {
+        const r = Math.floor(idx / lastGridDims.cols);
+        const c = idx % lastGridDims.cols;
+        const x = ox + c * cw;
+        const y = oy + r * ch;
+        ctx.fillRect(x, y, cw, ch);
+        if (cw >= 3) ctx.strokeRect(x + 0.3, y + 0.3, cw - 0.6, ch - 0.6);
+      }
+      ctx.restore();
+    }
+
+    if (!showSeeds) return;
+    const vp = ab.viewport;
+    const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
+    const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;
+    const sum = computeSummary(activeRow);
+    const growthFactor = sum ? Math.max(0.85, Math.min(2.1, 1 + sum.rAnualPct * 0.25)) : 1;
+
+    const list = activeSeedsCache.length ? activeSeedsCache : (() => {
+      const lyrs = Supa.getActiveLayers && Supa.getActiveLayers();
+      if (!lyrs) return [];
+      return [
+        ...(lyrs.cabeceras_municipales || []).map(x => ({ ...x, snapLon: x.lon, snapLat: x.lat, snapped: false, kind: 'cabecera' })),
+        ...(lyrs.centros_poblados || []).map(x => ({ ...x, snapLon: x.lon, snapLat: x.lat, snapped: false, kind: 'centro_poblado' }))
+      ];
+    })();
+
+    ctx.save();
+    for (const s of list) {
+      const sx = toX(s.snapLon), sy = toY(s.snapLat);
+      if (sx < ox || sx > ox + mapW || sy < oy || sy > oy + mapH) continue;
+
+      if (s.snapped) {
+        const rx = toX(s.lon), ry = toY(s.lat);
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(sx, sy);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const isCab = s.kind === 'cabecera';
+      ctx.beginPath();
+      ctx.arc(sx, sy, (isCab ? 10 : 6.5) * growthFactor, 0, Math.PI * 2);
+      ctx.strokeStyle = isCab ? 'rgba(244, 63, 94, 0.80)' : 'rgba(250, 204, 21, 0.76)';
+      ctx.lineWidth = isCab ? 1.4 : 1.1;
+      ctx.setLineDash(isCab ? [3, 2] : [2, 2]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // ================= MINI-GRÁFICA 1985–2060 Y PANEL EN CABINA =================
+  function drawDemoChart() {
+    const cv = document.getElementById('cvDemoCurve');
+    if (!cv || !activeRow) return;
+    const ctx = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const years = [];
+    for (let y = 1985; y <= 2060; y += 3) years.push(y);
+    const activePts = years.map(y => Math.max(0, evalPopulation(activeRow, y, modelMode)));
+    const expPts    = years.map(y => Math.max(0, evalRaw(activeRow, y, 'exponencial') || 0));
+
+    const maxV = Math.max(100, ...activePts, ...expPts) * 1.12;
+    const pL = 36, pR = 6, pT = 8, pB = 15;
+    const pw = w - pL - pR, ph = h - pT - pB;
+    const xOf = y => pL + ((y - 1985) / (2060 - 1985)) * pw;
+    const yOf = v => pT + ph - (Math.max(0, v) / maxV) * ph;
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(pL, pT); ctx.lineTo(pL + pw, pT);
+    ctx.moveTo(pL, pT + ph * 0.5); ctx.lineTo(pL + pw, pT + ph * 0.5);
+    ctx.moveTo(pL, pT + ph); ctx.lineTo(pL + pw, pT + ph);
+    ctx.stroke();
+
+    const x26 = xOf(2026);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(x26, pT); ctx.lineTo(x26, pT + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (expPts.some(v => v > 0)) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      years.forEach((y, i) => {
+        const x = xOf(y), py = yOf(expPts[i]);
+        if (i === 0) ctx.moveTo(x, py); else ctx.lineTo(x, py);
+      });
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    years.forEach((y, i) => {
+      const x = xOf(y), py = yOf(activePts[i]);
+      if (i === 0) ctx.moveTo(x, py); else ctx.lineTo(x, py);
+    });
+    ctx.stroke();
+
+    const p26 = evalPopulation(activeRow, 2026, modelMode);
+    ctx.beginPath();
+    ctx.arc(x26, yOf(p26), 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fde047';
+    ctx.fill();
+
+    const fmt = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
+    ctx.fillStyle = '#94a3b8'; ctx.font = '8px monospace'; ctx.textAlign = 'right';
+    ctx.fillText(fmt(maxV), pL - 3, pT + 6);
+    ctx.fillText(fmt(maxV * 0.5), pL - 3, pT + ph * 0.5 + 3);
+    ctx.fillText('0', pL - 3, pT + ph);
+
+    ctx.textAlign = 'left'; ctx.fillText('1985', pL, h - 3);
+    ctx.fillStyle = '#fde047'; ctx.textAlign = 'center'; ctx.fillText('2026', x26, h - 3);
+    ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right'; ctx.fillText('2060', pL + pw, h - 3);
+  }
+
+  function updateDemoUI() {
+    const box = document.getElementById('stiDemoBox');
+    if (!box) return;
+    if (!activeRow) {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = 'block';
+    const sum = computeSummary(activeRow);
+    const metaEl = document.getElementById('stiDemoMeta');
+    const kpiEl  = document.getElementById('stiDemoKpis');
+
+    if (metaEl) {
+      const srcTag = demoData.modo === 'exacta'
+        ? 'Ajuste exacto en matriz'
+        : `Agregada de ${demoData.n_subcuencas} subcuencas`;
+      const r2Txt = activeRow.mejor_r2 ? ` · R² ${Number(activeRow.mejor_r2).toFixed(3)}` : '';
+      metaEl.textContent = `${srcTag}${r2Txt} · ${sum.usedModel}`;
+    }
+
+    if (kpiEl) {
+      const sign = sum.rAnualPct >= 0 ? '+' : '';
+      kpiEl.innerHTML = `
+        <div><span>P(1985)</span><strong>${Math.round(sum.p1985).toLocaleString('es-CO')}</strong></div>
+        <div><span>P(2026)</span><strong style="color:#fde047;">${sum.p2026.toLocaleString('es-CO')}</strong></div>
+        <div><span>P(2042)</span><strong>${sum.p2042.toLocaleString('es-CO')}</strong></div>
+        <div><span>Pmax / r</span><strong>${sum.pMax.toLocaleString('es-CO')} (${sign}${sum.rAnualPct.toFixed(2)}%/a)</strong></div>
+      `;
+    }
+    drawDemoChart();
+  }
+
+  function injectCabinUI() {
+    if (document.getElementById('stiDemoBox')) return;
+    const gnwBtn = document.getElementById('btnOpenGNW');
+    if (!gnwBtn || !gnwBtn.parentNode) return;
+
+    const st = document.createElement('style');
+    st.textContent = `
+      #stiDemoKpis { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:5px 0; font-size:0.70rem; }
+      #stiDemoKpis > div { background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); border-radius:4px; padding:3px 5px; }
+      #stiDemoKpis span { display:block; color:#94a3b8; font-size:0.64rem; }
+      #stiDemoKpis strong { color:#bae6fd; }
+    `;
+    document.head.appendChild(st);
+
+    const box = document.createElement('div');
+    box.id = 'stiDemoBox';
+    box.style.cssText = 'display:none; margin-top:7px; padding-top:6px; border-top:1px solid rgba(56,189,248,0.28); font-size:0.72rem;';
+    box.innerHTML = `
+      <div style="font-size:0.71rem; color:#7dd3fc; font-weight:700; margin-bottom:2px;">Motor Demográfico Real (v5.8 · Matriz Maestra)</div>
+      <div id="stiDemoMeta" style="font-size:0.68rem; color:#94a3b8; margin-bottom:4px;"></div>
+      <div id="stiDemoKpis"></div>
+      <canvas id="cvDemoCurve" width="250" height="82" style="width:100%; height:82px; background:#050b16; border:1px solid rgba(148,163,184,0.2); border-radius:5px; display:block;"></canvas>
+      <div style="display:flex; gap:4px; margin-top:5px; align-items:center;">
+        <select id="stiDemoModelSel" style="flex:1; font-size:0.70rem; padding:2px 4px;">
+          <option value="auto" selected>Modelo: Auto SIHCLI (seguro)</option>
+          <option value="logistico">Logístico (K)</option>
+          <option value="exponencial">Exponencial</option>
+          <option value="lineal">Lineal</option>
+          <option value="polinomial">Polinomial 3 (1985–2042)</option>
+        </select>
+        <button class="btn sm" id="btnDemoApply" style="font-size:0.69rem;" title="Aplicar P(2026), Pmax y pirámide real">Aplicar</button>
+      </div>
+      <label class="slider-inline" style="margin-top:4px; font-size:0.70rem;">
+        <input type="checkbox" id="stiDemoSeedsChk" checked />
+        <span>Halos semillas urbanas (cabeceras + c. poblados)</span>
+      </label>
+      <div id="stiDemoApplyNote" style="font-size:0.67rem; color:#94a3b8; margin-top:3px;"></div>
+    `;
+    gnwBtn.parentNode.insertBefore(box, gnwBtn);
+
+    document.getElementById('stiDemoModelSel')?.addEventListener('change', e => {
+      modelMode = e.target.value;
+      updateDemoUI();
+      applyToCabin(false);
+    });
+    document.getElementById('btnDemoApply')?.addEventListener('click', () => applyToCabin(false));
+    document.getElementById('stiDemoSeedsChk')?.addEventListener('change', e => {
+      showSeeds = !!e.target.checked;
+      if (window.App && window.App.render) window.App.render();
+    });
+  }
+
+  // ================= ENLACE CON STISupabase =================
+  async function loadForBasin(payload) {
+    if (!payload) return;
+    cachedProtKey = '';
+    cachedProtMask = null;
+    newUrbanCells.clear();
+    activeSeedsCache = [];
+    try {
+      const res = await callRPC('obs_cuenca_demografia', {
+        p_nivel: String(payload.nivel || 'nss1').toLowerCase(),
+        p_codigo: String(payload.codigo || ''),
+        p_nombre: String(payload.nombre || '')
+      });
+      demoData = res;
+      const filas = (res && Array.isArray(res.filas)) ? res.filas : [];
+      activeRow = filas.find(f => String(f.area || '').toLowerCase() === 'total') || filas[0] || null;
+      urbanRow  = filas.find(f => String(f.area || '').toLowerCase() === 'urbana') || null;
+      ruralRow  = filas.find(f => String(f.area || '').toLowerCase() === 'rural') || null;
+      updateDemoUI();
+      if (activeRow) {
+        setTimeout(() => applyToCabin(false), 220);
+      }
+    } catch (err) {
+      console.warn('[v5.8] Error consultando demografía maestra:', err);
+      demoData = null;
+      activeRow = null;
+      updateDemoUI();
+    }
+  }
+
+  function hookSupabase() {
+    const Supa = window.STISupabase;
+    if (!Supa || Supa._demoHooked) return;
+    Supa._demoHooked = true;
+
+    const origFetch = Supa.fetchBasinLayers;
+    const origRender = Supa.renderOverlayLayers;
+    const origClear = Supa.clearActiveBasin;
+
+    Supa.fetchBasinLayers = async function(payload) {
+      const [baseRes] = await Promise.allSettled([
+        origFetch ? origFetch.call(Supa, payload) : Promise.resolve(null),
+        loadForBasin(payload)
+      ]);
+      if (baseRes.status === 'fulfilled') return baseRes.value;
+      throw baseRes.reason;
+    };
+
+    Supa.renderOverlayLayers = function(ctx, ox, oy, mapW, mapH) {
+      if (origRender) origRender.call(Supa, ctx, ox, oy, mapW, mapH);
+      renderUrbanSeeds(ctx, ox, oy, mapW, mapH);
+    };
+
+    Supa.clearActiveBasin = function() {
+      demoData = null;
+      activeRow = null;
+      urbanRow = null;
+      ruralRow = null;
+      cachedProtKey = '';
+      cachedProtMask = null;
+      newUrbanCells.clear();
+      activeSeedsCache = [];
+      updateDemoUI();
+      if (origClear) return origClear.call(Supa);
+    };
+  }
+
+  function init() {
+    hookSupabase();
+    injectCabinUI();
+    window.STIDemografia = {
+      getData: () => demoData,
+      getActiveRow: () => activeRow,
+      getSummary: () => computeSummary(activeRow),
+      getPopulationAtSimYear: simYear => activeRow ? Math.max(10, Math.round(evalPopulation(activeRow, BASE_SIM_YEAR + (Number(simYear) || 0)))) : null,
+      getPyramidWeights: () => { const s = computeSummary(activeRow); return s ? s.pyramidWeights : null; },
+      reconcileCohorts,
+      seedInitialUrban,
+      expandUrbanYear,
+      getUrbanStats: () => ({ ...urbanStats }),
+      getNewUrbanCount: () => newUrbanCells.size,
+      applyToCabin
+    };
+  }
+
+  hookSupabase();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(init, 160));
+  } else {
+    setTimeout(init, 160);
+  }
+})();

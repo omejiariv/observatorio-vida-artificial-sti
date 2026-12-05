@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Micro-DFI Cob25m_WGS84 vs Cob2026 (Río Grande II)</title>
+  <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+  <style>
+    body { background:#0b1324; color:#e2e8f0; font-family:monospace; padding:18px; }
+    pre { background:#0f172a; border:1px solid #334155; padding:14px; border-radius:8px; white-space:pre-wrap; font-size:12px; }
+    button { background:#0284c7; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:bold; margin-bottom:10px; }
+    .grid { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+    .card { background:#0f172a; border:1px solid #334155; padding:10px; border-radius:8px; }
+    .card h4 { margin:0 0 8px 0; font-family:system-ui; font-size:13px; color:#7dd3fc; }
+    canvas { border:1px solid #1e293b; image-rendering:pixelated; display:block; }
+  </style>
+</head>
+<body>
+  <h3>Micro-DFI: Cob25m_WGS84.tif vs Cob2026_Actualizada.tif (Ventana Río Grande II)</h3>
+  <button onclick="navigator.clipboard.writeText(document.getElementById('out').textContent)">Copiar reporte</button>
+  <pre id="out">Iniciando micro-DFI...</pre>
+
+  <div class="grid">
+    <div class="card">
+      <h4>Vista previa Río Grande II — Cob25m_WGS84.tif</h4>
+      <canvas id="cv25" width="320" height="270"></canvas>
+    </div>
+    <div class="card">
+      <h4>Vista previa Río Grande II — Cob2026_Actualizada.tif</h4>
+      <canvas id="cv26" width="320" height="270"></canvas>
+    </div>
+  </div>
+
+  <script>
+  (async () => {
+    const out = document.getElementById('out');
+    const log = txt => { out.textContent += '\n' + txt; };
+    out.textContent = '=== MICRO-DFI COBERTURAS (ANTIOQUIA / RÍO GRANDE II) ===';
+
+    // Ventana exacta sobre Embalse Río Grande II (Entrerríos - San Pedro - Donmatías - Santa Rosa)
+    const RG2_BBOX = [-75.56, 6.46, -75.40, 6.59];
+
+    const TARGETS = [
+      {
+        name: 'Cob25m_WGS84.tif',
+        canvasId: 'cv25',
+        url: 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/rasters/Cob25m_WGS84.tif'
+      },
+      {
+        name: 'Cob2026_Actualizada.tif',
+        canvasId: 'cv26',
+        url: 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/rasters/Cob2026_Actualizada.tif'
+      }
+    ];
+
+    const CLC_RGB = {
+      1:[196,40,27], 2:[220,38,38], 3:[249,115,22], 4:[250,204,21],
+      5:[228,150,53], 6:[132,204,22], 7:[136,176,83], 8:[163,230,53],
+      9:[34,139,34], 10:[223,195,90], 11:[165,155,143], 12:[56,189,248], 13:[37,99,235]
+    };
+    const DW_RGB = {
+      0:[43,140,190], 1:[57,125,73], 2:[136,176,83], 3:[122,135,198],
+      4:[228,150,53], 5:[223,195,90], 6:[196,40,27], 7:[165,155,143], 8:[179,159,225]
+    };
+    const ESA_RGB = {
+      10:[57,125,73], 20:[223,195,90], 30:[136,176,83], 40:[228,150,53],
+      50:[196,40,27], 60:[165,155,143], 80:[37,99,235], 90:[56,189,248]
+    };
+
+    function drawPreview(canvasId, buf, w, h, nodata, scheme) {
+      const cv = document.getElementById(canvasId);
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d');
+      const imgData = ctx.createImageData(w, h);
+      const pal = scheme === 'dw' ? DW_RGB : (scheme === 'esa' ? ESA_RGB : CLC_RGB);
+      for (let i = 0; i < buf.length; i++) {
+        const v = buf[i];
+        const p = i * 4;
+        if (Number.isNaN(v) || v === nodata || v === 255) {
+          imgData.data[p] = 15; imgData.data[p+1] = 23; imgData.data[p+2] = 42; imgData.data[p+3] = 255;
+        } else {
+          const rgb = pal[v] || [(v * 67) % 255, (v * 131) % 255, (v * 197) % 255];
+          imgData.data[p] = rgb[0]; imgData.data[p+1] = rgb[1]; imgData.data[p+2] = rgb[2]; imgData.data[p+3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    for (const item of TARGETS) {
+      log(`\n---------------- ${item.name} ----------------`);
+      try {
+        const head = await fetch(item.url, { method: 'HEAD' });
+        const mb = (Number(head.headers.get('content-length') || 0) / 1048576).toFixed(2);
+        log(`HTTP ${head.status} | Peso: ${mb} MB`);
+
+        const tiff = await GeoTIFF.fromUrl(item.url);
+        const count = await tiff.getImageCount();
+        const img = await tiff.getImage(0);
+        const w = img.getWidth(), h = img.getHeight();
+        const gk = img.getGeoKeys() || {};
+        const epsg = gk.ProjectedCSTypeGeoKey || gk.GeographicTypeGeoKey || 'Desconocido';
+        const bbox = img.getBoundingBox().map(n => Number(n.toFixed(4)));
+        const nodata = img.getGDALNoData();
+        const resM = Math.abs(bbox[0]) <= 180 ? (((bbox[2] - bbox[0]) / w) * 111320).toFixed(1) + ' m' : ((bbox[2] - bbox[0]) / w).toFixed(1) + ' u';
+
+        log(`Dims: ${w}x${h} (Res ~${resM}) | Tiled: ${img.isTiled} (${img.getTileWidth()}x${img.getTileHeight()}) | Overviews: ${count}`);
+        log(`EPSG: ${epsg} | NoData: ${nodata} | BBox: [${bbox.join(', ')}]`);
+
+        if (Math.abs(bbox[0]) <= 180) {
+          const [minX, minY, maxX, maxY] = img.getBoundingBox();
+          const x0 = Math.max(0, Math.floor(((RG2_BBOX[0] - minX) / (maxX - minX)) * w));
+          const x1 = Math.min(w, Math.ceil(((RG2_BBOX[2] - minX) / (maxX - minX)) * w));
+          const y0 = Math.max(0, Math.floor(((maxY - RG2_BBOX[3]) / (maxY - minY)) * h));
+          const y1 = Math.min(h, Math.ceil(((maxY - RG2_BBOX[1]) / (maxY - minY)) * h));
+
+          const outW = 320, outH = 270;
+          const ras = await img.readRasters({
+            window: [x0, y0, x1, y1],
+            width: outW,
+            height: outH,
+            samples: [0],
+            resampleMethod: 'nearest'
+          });
+          const buf = ras[0];
+          const counts = {};
+          let maxV = -1, hasEsa = false;
+          for (let i = 0; i < buf.length; i++) {
+            const v = buf[i];
+            if (Number.isNaN(v) || v === nodata) continue;
+            counts[v] = (counts[v] || 0) + 1;
+            if (v !== 255 && v > maxV) maxV = v;
+            if (v === 10 || v === 50 || (v > 13 && v !== 255)) hasEsa = true;
+          }
+          const scheme = hasEsa ? 'esa' : (maxV <= 8 ? 'dw' : 'clc');
+          log(`Esquema detectado: ${scheme.toUpperCase()} | Ventana RG2 px: [${x0},${y0} -> ${x1},${y1}]`);
+          log('Códigos únicos en Río Grande II: ' + JSON.stringify(counts));
+          drawPreview(item.canvasId, buf, outW, outH, nodata, scheme);
+        } else {
+          log('Proyección no geográfica (no EPSG:4326); requiere reproyección.');
+        }
+      } catch (err) {
+        log(`ERROR: ${err.message}`);
+      }
+    }
+    log('\n=== FIN MICRO-DFI ===');
+  })();
+  </script>
+</body>
+</html>
