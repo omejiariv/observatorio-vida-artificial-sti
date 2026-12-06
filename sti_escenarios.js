@@ -325,7 +325,7 @@
     const trs = scenarios.map((sc, i) => {
       const m = sc.metrics;
       return `<tr>
-        <td><strong>${sc.nombre}</strong><br><small style="color:#64748b">${sc.createdAt}</small></td>
+        <td><strong>${sc.nombre}</strong><br><small style="color:#64748b">${sc.createdAt}</small>${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#b45309;font-weight:700;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}</td>
         ${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}
         <td>Año ${m.anio} (${2026 + m.anio})</td>
         <td>${fmt(m.pop, '', 0)}</td>
@@ -386,7 +386,7 @@
     const rowsHtml = list.length ? list.map((sc, i) => {
       const m = sc.metrics;
       return `<tr>
-        <td><strong>${sc.nombre}</strong><div style="font-size:10px;color:#94a3b8">${sc.basinName} · ${sc.createdAt}</div></td>
+        <td><strong>${sc.nombre}</strong><div style="font-size:10px;color:#94a3b8">${sc.basinName} · ${sc.createdAt}</div>${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}</td>
         ${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}
         <td>Año ${m.anio}<br><span style="font-size:10px;color:#94a3b8">(${2026 + m.anio})</span></td>
         <td>${fmt(m.pop, '', 0)}</td>

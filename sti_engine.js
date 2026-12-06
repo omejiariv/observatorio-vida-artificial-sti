@@ -867,6 +867,9 @@
         addLog,
         triggerShock: (type, dur) => { shockType = type; shockMonthsLeft = Math.max(1, Number(dur) || 12); },
         plantForestHa: (ha) => {
+          const n = Math.max(1, Math.round(ha / Math.max(0.2, approxHpc)));
+          return plantForestCells(n) * approxHpc;
+        },
         getTrasvaseM3s: () => trasvaseM3s,
         setTrasvaseM3s: (v) => {
           trasvaseM3s = Math.max(0, Number(v) || 0);
@@ -876,9 +879,6 @@
           if (baseLandfillCapTon <= 0) baseLandfillCapTon = landfillCapTon;
           const addTon = baseLandfillCapTon * (Math.max(1, Number(pct) || 100) / 100);
           landfillCapTon += addTon;
-        }
-          const n = Math.max(1, Math.round(ha / Math.max(0.2, approxHpc)));
-          return plantForestCells(n) * approxHpc;
         }
       });
     }
