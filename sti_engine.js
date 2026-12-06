@@ -1348,9 +1348,9 @@
       ctx.fillText(label, Math.min(685, mx + 7), my + 3);
     };
 
-    const bocZ = (realElevGrid && realElevGrid[bocatoma.r]) ? Math.round(realElevGrid[bocatoma.r][bocatoma.c]) : (profileElev[bocatoma.c] || 1700);
-    if (bocatoma.active) drawPin(bocatoma.r, bocatoma.c, '#3b82f6', `Bocatoma ${bocZ}m`);
-    if (bridge.active) drawPin(bridge.r, bridge.c, '#ef4444', 'Puente');
+    const bocZ = (realElevGrid && realElevGrid[bocatoma.r]) ? Math.round(realElevGrid[bocatoma.r][bocatoma.c]) : (profileElev[bocatoma.c] || 0);
+    if (bocatoma.active && bocatoma.userPlaced) pins.push({ idx: findProfIdx(bocatoma), col: '#3b82f6', txt: 'Bocatoma' });
+    if (bridge && bridge.active && bridge.userPlaced) pins.push({ idx: findProfIdx(bridge), col: '#f97316', txt: 'Puente' });
     if (currentTemplateKey !== 'empty' && !customBasinEmpty) drawPin(school.r, school.c, '#facc15', 'Centralidad');
 
     // Vista exclusiva: Coberturas GEE (Dynamic World) en resolución nativa
@@ -1696,7 +1696,7 @@
 
     if (stiTool === 'bocatoma') {
       const hasRiverAtC = stiGrid.some(row => row[c] === 6);
-      bocatoma = { c: Math.max(2, Math.min(SCOLS - 3, c)), r: hasRiverAtC ? riverRows[c] : r, active: true };
+      bocatoma = { c: Math.max(2, Math.min(SCOLS - 3, c)), r: hasRiverAtC ? riverRows[c] : r, active: true, userPlaced: true };
       const q = bocatomaBaseFlowM3s(bocatoma.c);
       setInfo(`<strong>Bocatoma ubicada</strong> en cota <strong>${cellZ} m</strong> (caudal medio base: <strong>${q.toFixed(3)} m³/s</strong>).`);
     } else if (stiTool === 'bridge') {
