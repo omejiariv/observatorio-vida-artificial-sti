@@ -748,11 +748,18 @@
     const ptarInfraAdequacy = Math.min(100, (infraCfg.ptarCovPct / targetPtarCov) * 100);
 
     // 8. BARRIL DE LIEBIG DE 4 FAMILIAS
+    const archKey = String((infraCfg && infraCfg.archetype) || '').toLowerCase();
+    const isMetroOrUrban = archKey.includes('urbano') || archKey.includes('metro') || totalPop >= 400000;
+    const foodStaveVal = isMetroOrUrban
+      ? Math.max(foodSecurityScore, Math.min(95, foodSecurityScore * 0.20 + mob.mobInfraScore * 0.55 + socialScore * 0.25))
+      : foodSecurityScore;
+    const foodStaveThresh = isMetroOrUrban ? 45 : 85;
+
     const staves = [
       { id: 'agua',     label: 'Agua Cruda',   family: 'Natural',         val: rawWaterCov,         thresh: 90 },
       { id: 'acuifero', label: 'Acuífero',     family: 'Natural',         val: aqPct,               thresh: 35 },
       { id: 'bosque',   label: 'Bosque',       family: 'Natural',         val: forestPct,           thresh: 45 },
-      { id: 'alimento', label: 'Alimentos',    family: 'Natural',         val: foodSecurityScore,   thresh: 85 },
+      { id: 'alimento', label: 'Alimentos',    family: 'Natural',         val: foodStaveVal,        thresh: foodStaveThresh },
       { id: 'calidad',  label: 'Río (OD)',     family: 'Natural',         val: wt.riverOdScore,     thresh: 45 },
       { id: 'aire',     label: 'Aire PM2.5',   family: 'Natural',         val: mob.airQualityScore, thresh: 50 },
       { id: 'carbon',   label: 'Carbón',       family: 'Natural',         val: coalPct,             thresh: 5  },
@@ -781,7 +788,7 @@
       clim, totalPop, families, children08, maizeHa, beanHa, forestHa, forestPct, rechargeHa,
       waterDemandM3Day, rawWaterAvailM3Day, potableCoveragePct: wt.potableCoveragePct, rawWaterCov,
       aqPct, waterTableDepth, wellHyd, embRes, wt, mob, densMetrics,
-      maizeCov, beanCov, foodSecurityScore, coalPct, landfillFreePct, odMgL: wt.odMgL,
+      maizeCov, beanCov, foodSecurityScore, foodStaveVal, coalPct, landfillFreePct, odMgL: wt.odMgL,
       schoolScore, accessScore, socialScore, staves, limiting, isti, tr
     };
   }
@@ -825,16 +832,18 @@
     if (monthIndex % 12 === 0) {
       let mortMult = 1.0, birthMult = 1.0, migrationRate = 0.0;
       if (feedbackEnabled) {
-        const minVital = Math.min(snap.potableCoveragePct, snap.foodSecurityScore);
+        const effFood = Number.isFinite(snap.foodStaveVal) ? snap.foodStaveVal : snap.foodSecurityScore;
+        const minVital = Math.min(snap.potableCoveragePct, effFood);
         if (minVital < 90) {
           const gap = (90 - minVital) / 90;
-          mortMult += gap * 0.90;
-          birthMult = Math.max(0.45, 1 - gap * 0.55);
-          migrationRate += gap * 0.07;
+          const isMetro = snap.totalPop >= 400000;
+          mortMult += gap * (isMetro ? 0.35 : 0.90);
+          birthMult = Math.max(isMetro ? 0.65 : 0.45, 1 - gap * (isMetro ? 0.30 : 0.55));
+          migrationRate += gap * (isMetro ? 0.018 : 0.07);
         }
-        if (snap.odMgL < 4.5) mortMult += 0.16;
-        if (snap.mob.pm25UgM3 > 35) mortMult += 0.12;
-        if (snap.landfillFreePct < 5) mortMult += 0.12;
+        if (snap.odMgL < 4.5) mortMult += 0.12;
+        if (snap.mob.pm25UgM3 > 35) mortMult += 0.10;
+        if (snap.landfillFreePct < 5) mortMult += 0.10;
       }
       stepDemographyYear({ mortMult, birthMult, migrationRate });
       if (window.STIDemografia && window.STIDemografia.expandUrbanYear) {

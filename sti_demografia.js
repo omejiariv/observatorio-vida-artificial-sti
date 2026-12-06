@@ -348,18 +348,21 @@
     pendingUrbanHa = 0;
     newUrbanCells.clear();
     lastGridDims = { cols, rows };
-    urbanStats = { seeded: 0, added: 0, blockedPredios: 0, blockedSlope: 0, blockedLogged: 0 };
+    urbanStats = { seeded: 0, added: 0, blockedLegal: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, blockedSlope: 0, blockedLogged: 0 };
     if (!grid || !activeBasin || !activeBasin.viewport) { activeSeedsCache = []; return 0; }
 
     const seeds = getSeedCells(cols, rows, activeBasin, grid);
     activeSeedsCache = seeds;
     if (!seeds.length) return 0;
     const protMask = buildProtectedMask(cols, rows, activeBasin);
+    const apMod = window.STIAreasProtegidas;
+    const legalMask = (apMod && apMod.buildLegalMask) ? apMod.buildLegalMask(cols, rows, activeBasin) : null;
 
     let seeded = 0;
     for (const s of seeds) {
       const code = grid[s.r] && grid[s.r][s.c];
       if (code === -2 || HARD_BARRIERS.has(code)) continue;
+      if (legalMask && legalMask[s.r * cols + s.c]) continue;
       if (protMask[s.r * cols + s.c]) continue;
       grid[s.r][s.c] = 7;
       seeded++;
@@ -376,6 +379,7 @@
         newUrbanCells.clear();
         pendingUrbanHa = 0;
         urbanStats.added = 0;
+        urbanStats.blockedVoluntaryBreached = 0;
       }
       lastUrbanPop = totalPop;
     }
@@ -412,10 +416,15 @@
     const seeds = getSeedCells(cols, rows, activeBasin, grid);
     activeSeedsCache = seeds;
     const protMask = buildProtectedMask(cols, rows, activeBasin);
+    const apMod = window.STIAreasProtegidas;
+    const legalMask = (apMod && apMod.buildLegalMask) ? apMod.buildLegalMask(cols, rows, activeBasin) : null;
+    const volResistPct = (apMod && apMod.getVoluntaryResistancePct) ? apMod.getVoluntaryResistancePct() : 50;
 
     const candidates = [];
     const seen = new Uint8Array(cols * rows);
+    let blockedLegalNow = 0;
     let blockedPrediosNow = 0;
+    let breachedVoluntaryNow = 0;
     let blockedSlopeNow = 0;
 
     const evalCandidate = (r, c) => {
@@ -427,9 +436,21 @@
       const code = grid[r][c];
       if (HARD_BARRIERS.has(code)) return;
 
-      if (protMask[idx]) {
-        blockedPrediosNow++;
+      // 1. Escudo jurídico rígido (Áreas Protegidas: TerritorioMaestro.geojson) -> 100% blindado
+      if (legalMask && legalMask[idx]) {
+        blockedLegalNow++;
         return;
+      }
+
+      // 2. Predios de conservación voluntarios (PSA / acuerdos) -> barrera frágil según propietario
+      let isVoluntaryPredio = false;
+      if (protMask[idx]) {
+        isVoluntaryPredio = true;
+        const resistProb = Math.max(0, Math.min(1, volResistPct / 100));
+        if (Math.random() < resistProb) {
+          blockedPrediosNow++;
+          return;
+        }
       }
 
       let slopePct = 8;
@@ -472,8 +493,9 @@
 
       const landScore = (code === 0 || code === 1) ? 28 : ((code === 2 || code === 3) ? 14 : (code === 4 ? 2 : 8));
       const flatScore = Math.max(0, 20 - slopePct * 0.55);
-      const score = landScore + seedScore + flatScore + urbNb * 5.5 + Math.random() * 2.5;
-      candidates.push({ r, c, score });
+      const voluntaryPenalty = isVoluntaryPredio ? 12 : 0;
+      const score = landScore + seedScore + flatScore + urbNb * 5.5 - voluntaryPenalty + Math.random() * 2.5;
+      candidates.push({ r, c, score, isVoluntaryPredio });
     };
 
     for (const s of seeds) {
@@ -497,26 +519,40 @@
     for (let i = 0; i < Math.min(need, candidates.length); i++) {
       grid[candidates[i].r][candidates[i].c] = 7;
       newUrbanCells.add(candidates[i].r * cols + candidates[i].c);
+      if (candidates[i].isVoluntaryPredio) breachedVoluntaryNow++;
       added++;
     }
 
     urbanStats.added += added;
+    urbanStats.blockedLegal = Math.max(urbanStats.blockedLegal || 0, blockedLegalNow);
     urbanStats.blockedPredios = Math.max(urbanStats.blockedPredios, blockedPrediosNow);
+    urbanStats.blockedVoluntaryBreached = (urbanStats.blockedVoluntaryBreached || 0) + breachedVoluntaryNow;
     urbanStats.blockedSlope = Math.max(urbanStats.blockedSlope, blockedSlopeNow);
 
     const noteEl = document.getElementById('stiDemoApplyNote');
-    if (noteEl && (urbanStats.added > 0 || urbanStats.blockedPredios > 0)) {
-      const blk = urbanStats.blockedPredios > 0 ? ` · ${urbanStats.blockedPredios} celdas protegidas por predios` : '';
-      noteEl.textContent = `Expansión nueva (coral): +${urbanStats.added} celdas urb.${blk}`;
+    if (noteEl && (urbanStats.added > 0 || urbanStats.blockedLegal > 0 || urbanStats.blockedPredios > 0)) {
+      const blkL = urbanStats.blockedLegal > 0 ? ` · 🛡️ ${urbanStats.blockedLegal} Áreas Prot.` : '';
+      const blkP = urbanStats.blockedPredios > 0 ? ` · 🌿 ${urbanStats.blockedPredios} predios PSA` : '';
+      const brP = urbanStats.blockedVoluntaryBreached > 0 ? ` · ⚠️ ${urbanStats.blockedVoluntaryBreached} PSA cedidos` : '';
+      noteEl.textContent = `Expansión nueva (coral): +${urbanStats.added} celdas urb.${blkL}${blkP}${brP}`;
       noteEl.style.color = '#fda4af';
     }
 
-    if (blockedPrediosNow > 0 && urbanStats.blockedLogged === 0 && typeof addLog === 'function') {
+    if ((blockedLegalNow > 0 || blockedPrediosNow > 0) && urbanStats.blockedLogged === 0 && typeof addLog === 'function') {
       urbanStats.blockedLogged = 1;
-      addLog(`Barrera activa: predios de conservación frenaron expansión urbana en ${blockedPrediosNow} celdas.`, 'info');
+      const parts = [];
+      if (blockedLegalNow > 0) parts.push(`Áreas Protegidas legales blindaron ${blockedLegalNow} celdas`);
+      if (blockedPrediosNow > 0) parts.push(`predios voluntarios (${volResistPct}% resistencia) frenaron ${blockedPrediosNow} celdas`);
+      addLog(`Barrera activa: ${parts.join(' y ')}.`, 'info');
     }
 
-    return { added, blockedPredios: blockedPrediosNow, blockedSlope: blockedSlopeNow };
+    return {
+      added,
+      blockedLegal: blockedLegalNow,
+      blockedPredios: blockedPrediosNow,
+      breachedVoluntary: breachedVoluntaryNow,
+      blockedSlope: blockedSlopeNow
+    };
   }
 
   // ================= APLICAR MAGNITUDES REALES A LA CABINA (IDs EXACTOS) =================
