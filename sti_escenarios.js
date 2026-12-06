@@ -268,7 +268,8 @@
       codigo: meta.codigo,
       metrics: m,
       controls: snapshotControls(),
-      poter: (window.STIMatrizPoter && window.STIMatrizPoter.getState) ? window.STIMatrizPoter.getState() : null
+      poter: (window.STIMatrizPoter && window.STIMatrizPoter.getState) ? window.STIMatrizPoter.getState() : null,
+      poterSummary: (window.STIMatrizPoter && window.STIMatrizPoter.getSummary) ? window.STIMatrizPoter.getSummary() : null
     });
     saveStore(list);
     showToast(`💾 Escenario "${nombre.trim()}" guardado.`);
