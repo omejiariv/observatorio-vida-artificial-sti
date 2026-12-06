@@ -707,7 +707,8 @@
     const foodSecurityScore = localFoodMix * wLocal + externalSupplyScore * (1 - wLocal);
 
     // 6. CARBÓN + HIDROENERGÍA EMBALSE -> LEÑA Y DEFORESTACIÓN NETA
-    const sinEnergyRealBasin = Boolean(realBioMeta && coalCapTon <= 1);
+    const archEnergyKey = String((infraCfg && infraCfg.archetype) || '').toLowerCase();
+    const sinEnergyRealBasin = Boolean(realBioMeta) || archEnergyKey.includes('urbano') || archEnergyKey.includes('metro') || totalPop >= 250000;
     const effEnergySave = Math.min(0.95, (energySavePct / 100) + embRes.hydroEnergyShare * (1 - energySavePct / 100));
     const coalNeedMonthTon = sinEnergyRealBasin ? 0 : (((totalPop * 1.0 * 30) / 1000) * (1 - effEnergySave));
 
@@ -794,12 +795,51 @@
   }
 
   function cutForestCells(count) {
+    const ab = (typeof Supa !== 'undefined' && Supa && Supa.getActiveBasin) ? Supa.getActiveBasin() : null;
+    const legalMask = (ab && window.STIAreasProtegidas && window.STIAreasProtegidas.buildLegalMask)
+      ? window.STIAreasProtegidas.buildLegalMask(SCOLS, SROWS, ab) : null;
+    const predioMask = (ab && window.STIDemografia && window.STIDemografia.buildProtectedMask)
+      ? window.STIDemografia.buildProtectedMask(SCOLS, SROWS, ab) : null;
+    const volRangeEl = document.getElementById('stiVolResRange');
+    const volResProb = volRangeEl ? Math.max(0, Math.min(1, Number(volRangeEl.value || 50) / 100)) : 0.85;
+
     let left = count;
-    for (let tries = 0; tries < count * 45 + 120 && left > 0; tries++) {
+    for (let tries = 0; tries < count * 60 + 200 && left > 0; tries++) {
       const r = Math.floor(Math.random() * SROWS);
       const c = Math.floor(Math.random() * SCOLS);
-      if (stiGrid[r][c] === 4) { stiGrid[r][c] = 0; left--; }
+      if (stiGrid[r][c] !== 4) continue;
+      const idx = r * SCOLS + c;
+      if (legalMask && legalMask[idx]) continue; // Escudo legal inviolable (100%)
+      if (predioMask && predioMask[idx] && Math.random() < volResProb) continue; // Escudo PSA / conservación
+      stiGrid[r][c] = 0;
+      left--;
     }
+  }
+
+  function plantForestCells(count) {
+    let planted = 0;
+    const hasBioNeighbor = (r, c) => {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < SROWS && nc >= 0 && nc < SCOLS) {
+            const v = stiGrid[nr][nc];
+            if (v === 4 || v === 6 || v === 1 || v === 2) return true;
+          }
+        }
+      }
+      return false;
+    };
+    for (let tries = 0; tries < count * 80 + 300 && planted < count; tries++) {
+      const r = Math.floor(Math.random() * SROWS);
+      const c = Math.floor(Math.random() * SCOLS);
+      if (stiGrid[r][c] !== 0) continue;
+      if (!hasBioNeighbor(r, c)) continue; // Restauración riparia y conectividad dentro de la cuenca
+      stiGrid[r][c] = 4;
+      planted++;
+    }
+    return planted;
   }
 
   // ================= PASO MENSUAL =================
@@ -808,6 +848,28 @@
     if (shockMonthsLeft > 0) {
       shockMonthsLeft--;
       if (shockMonthsLeft === 0) shockType = null;
+    }
+
+    if (window.STIMatrizPoter && window.STIMatrizPoter.onMonthStep) {
+      let activeCells = 0;
+      for (let rr = 0; rr < SROWS; rr++) {
+        for (let cc = 0; cc < SCOLS; cc++) {
+          if (stiGrid[rr][cc] >= 0) activeCells++;
+        }
+      }
+      const approxHpc = (areaKm2 * 100) / Math.max(1, activeCells);
+      window.STIMatrizPoter.onMonthStep({
+        monthIndex,
+        year: Math.floor(monthIndex / 12),
+        month: (monthIndex % 12) + 1,
+        monthName: MONTHS[monthIndex % 12],
+        addLog,
+        triggerShock: (type, dur) => { shockType = type; shockMonthsLeft = Math.max(1, Number(dur) || 12); },
+        plantForestHa: (ha) => {
+          const n = Math.max(1, Math.round(ha / Math.max(0.2, approxHpc)));
+          return plantForestCells(n) * approxHpc;
+        }
+      });
     }
 
     const clim = getClimateState(monthIndex);
@@ -932,6 +994,8 @@
     shockType = null; shockMonthsLeft = 0;
     stiHistory = []; eventLog = []; loggedFlags = {};
     firstLimit = null; breachByStave = {};
+
+    if (window.STIMatrizPoter && window.STIMatrizPoter.onReset) window.STIMatrizPoter.onReset();
 
     const dims = getTargetDims();
     const dimsChanged = (dims.cols !== SCOLS || dims.rows !== SROWS);

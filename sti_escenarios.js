@@ -267,7 +267,8 @@
       nivel: meta.nivel,
       codigo: meta.codigo,
       metrics: m,
-      controls: snapshotControls()
+      controls: snapshotControls(),
+      poter: (window.STIMatrizPoter && window.STIMatrizPoter.getState) ? window.STIMatrizPoter.getState() : null
     });
     saveStore(list);
     showToast(`💾 Escenario "${nombre.trim()}" guardado.`);
@@ -468,6 +469,9 @@
         const found = loadStore().find(x => x.id === btn.dataset.id);
         if (found && found.controls) {
           applyControlsSnapshot(found.controls);
+          if (found.poter && window.STIMatrizPoter && window.STIMatrizPoter.loadState) {
+                             window.STIMatrizPoter.loadState(found.poter);
+                         }
           modalEl.style.display = 'none';
           showToast(`✅ Parámetros de "${found.nombre}" aplicados. Pulsa Iniciar para correr.`);
         }

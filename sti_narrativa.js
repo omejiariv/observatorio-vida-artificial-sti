@@ -1,5 +1,5 @@
 /* ============================================================================
-   OBSERVATORIO DE VIDA ARTIFICIAL Y SEGURIDAD TERRITORIAL v6.0 (Final)
+   OBSERVATORIO DE VIDA ARTIFICIAL Y SEGURIDAD TERRITORIAL v6.3 (Final)
    Módulo: sti_narrativa.js — Crónica Viva del Socio-Ecosistema + Ficha PDF/HTML
    - Caja desplegable de análisis evolutivo en tiempo real anclada debajo de
      Servicios Socio-Ecosistémicos (ISSE) en la columna central.
@@ -110,8 +110,11 @@
     const secTerritorio = `Con ${popNow.toLocaleString('es-CO')} habitantes (techo logístico ${popMax.toLocaleString('es-CO')}), el territorio sostiene ${s.forestHa.toLocaleString('es-CO')} ha de bosque${s.lostForestHa > 0 ? ` (pérdida acumulada de ${s.lostForestHa.toLocaleString('es-CO')} ha · ${s.lostCo2T.toLocaleString('es-CO')} tCO₂e)` : ''}. ${urbTxt} ${escudoTxt}`;
 
     // 4. RIESGOS SISTÉMICOS Y RUTA HACIA COLAPSO SOCIO-ECOSISTÉMICO
+    const cleanHitName = firstLimit
+      ? String(firstLimit.name || '').replace(/[\u24d8\u2139]/g, '').replace(/\)\s*i\b/g, ')').trim()
+      : '';
     const hitTxt = firstLimit
-      ? `El primer umbral territorial cedió en el Año ${firstLimit.year} (${firstLimit.month}) por ${firstLimit.name} (Cap. ${firstLimit.family}).`
+      ? `El primer umbral territorial cedió en el Año ${firstLimit.year} (${firstLimit.month}) por ${cleanHitName} (Cap. ${firstLimit.family}).`
       : `Ninguna duela del Barril de Liebig ha cruzado aún su umbral irreversible de ruptura.`;
     const colapsoTxt = regime.label.includes('COLAPSO')
       ? `El sistema exhibe efecto dominó activo: la degradación del capital natural (ISSE ${s.isse}/100) y la caída de servicios de purificación/regulación arrastran infraestructura, salud (PM2.5 ${pm25.toFixed(1)} µg/m³) y estabilidad demográfica hacia un colapso socio-ecosistémico si no se aplican medidas estructurales.`
@@ -133,7 +136,7 @@
     return { regime, isti, isse: s.isse, simYear: s.simYear, calYear: s.calYear, secCantidad, secCalidad, secTerritorio, secColapso };
   }
 
-  // ================= EXPORTACIÓN FICHA HTML IMPRIMIBLE / PDF (v6.0) =================
+  // ================= EXPORTACIÓN FICHA HTML IMPRIMIBLE / PDF (v6.3) =================
   function escHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -308,7 +311,7 @@
         </svg>
         <div>
           <h1>Ficha de Diagnóstico Socio-Ecosistémico · ${escHtml(s.basinName)}</h1>
-          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.0 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
+          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.3 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
         </div>
       </div>
       <div class="badge">${escHtml(n.regime.label)}</div>
@@ -343,7 +346,7 @@
     ${visualsBlock}
 
     <footer class="ft">
-      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.0 · Compatible SIHCLI-POTER)</span>
+      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.3 · Compatible SIHCLI-POTER)</span>
       <span>Factor limitante vigente: ${escHtml(s.limLabel)} (${s.limVal}%) · Clima: ${escHtml(s.ensoLabel)}</span>
     </footer>
   </div>
