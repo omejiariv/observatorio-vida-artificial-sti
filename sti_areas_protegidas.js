@@ -81,6 +81,14 @@
     const vp = ab.viewport;
     if (vp) {
       if (Array.isArray(vp) && vp.length === 4) return vp.map(Number);
+      if (Number.isFinite(Number(vp.vxMin)) && Number.isFinite(Number(vp.spanX)) &&
+          Number.isFinite(Number(vp.vyMax)) && Number.isFinite(Number(vp.spanY))) {
+        const minX = Number(vp.vxMin);
+        const maxX = minX + Number(vp.spanX);
+        const maxY = Number(vp.vyMax);
+        const minY = maxY - Number(vp.spanY);
+        return [minX, minY, maxX, maxY];
+      }
       const minX = vp.minLon ?? vp.lonMin ?? vp.minX ?? vp.xMin ?? vp.west ?? vp.lngMin;
       const minY = vp.minLat ?? vp.latMin ?? vp.minY ?? vp.yMin ?? vp.south;
       const maxX = vp.maxLon ?? vp.lonMax ?? vp.maxX ?? vp.xMax ?? vp.east ?? vp.lngMax;
@@ -107,6 +115,8 @@
     if (legalMask && key === lastMaskKey) return legalMask;
 
     const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
+    const spanX = bMaxX - bMinX;
+    const spanY = bMaxY - bMinY;
     basinFeatures = rawCollection.features.filter(f => {
       if (!f || !f.geometry) return false;
       const bb = f._bbox || (f._bbox = featureBBox(f.geometry));
@@ -118,19 +128,21 @@
     legalMask = new Uint8Array(cN * rN);
     lastMaskKey = key;
 
-    if (basinFeatures.length) {
-      const dx = (bMaxX - bMinX) / cN;
-      const dy = (bMaxY - bMinY) / rN;
-      for (let r = 0; r < rN; r++) {
-        const lat = bMaxY - (r + 0.5) * dy;
-        for (let c = 0; c < cN; c++) {
-          const lon = bMinX + (c + 0.5) * dx;
-          for (const f of basinFeatures) {
-            const bb = f._bbox;
-            if (lon < bb[0] || lon > bb[2] || lat < bb[1] || lat > bb[3]) continue;
+    if (basinFeatures.length && spanX > 0 && spanY > 0) {
+      for (const f of basinFeatures) {
+        const bb = f._bbox;
+        const c0 = Math.max(0, Math.floor(((bb[0] - bMinX) / spanX) * cN));
+        const c1 = Math.min(cN - 1, Math.ceil(((bb[2] - bMinX) / spanX) * cN));
+        const r0 = Math.max(0, Math.floor(((bMaxY - bb[3]) / spanY) * rN));
+        const r1 = Math.min(rN - 1, Math.ceil(((bMaxY - bb[1]) / spanY) * rN));
+        for (let r = r0; r <= r1; r++) {
+          const lat = bMaxY - ((r + 0.5) / rN) * spanY;
+          for (let c = c0; c <= c1; c++) {
+            const idx = r * cN + c;
+            if (legalMask[idx]) continue;
+            const lon = bMinX + ((c + 0.5) / cN) * spanX;
             if (pointInGeometry(lon, lat, f.geometry)) {
-              legalMask[r * cN + c] = 1;
-              break;
+              legalMask[idx] = 1;
             }
           }
         }

@@ -1349,8 +1349,8 @@
     };
 
     const bocZ = (realElevGrid && realElevGrid[bocatoma.r]) ? Math.round(realElevGrid[bocatoma.r][bocatoma.c]) : (profileElev[bocatoma.c] || 0);
-    if (bocatoma.active && bocatoma.userPlaced) pins.push({ idx: findProfIdx(bocatoma), col: '#3b82f6', txt: 'Bocatoma' });
-    if (bridge && bridge.active && bridge.userPlaced) pins.push({ idx: findProfIdx(bridge), col: '#f97316', txt: 'Puente' });
+    if (bocatoma.active && bocatoma.userPlaced) drawPin(bocatoma.r, bocatoma.c, '#3b82f6', `Bocatoma ${bocZ}m`);
+    if (bridge && bridge.active && bridge.userPlaced) drawPin(bridge.r, bridge.c, '#ef4444', 'Puente');
     if (currentTemplateKey !== 'empty' && !customBasinEmpty) drawPin(school.r, school.c, '#facc15', 'Centralidad');
 
     // Vista exclusiva: Coberturas GEE (Dynamic World) en resolución nativa
@@ -1424,13 +1424,13 @@
     };
 
     const pins = [];
-    if (bocatoma.active) pins.push({ idx: findProfIdx(bocatoma), col: '#3b82f6', txt: 'Bocatoma' });
-    if (bridge.active)   pins.push({ idx: findProfIdx(bridge),   col: '#ef4444', txt: 'Puente' });
-    if (embalse.active)  pins.push({ idx: findProfIdx(embalse),  col: '#0ea5e9', txt: 'Embalse' });
+    if (bocatoma && bocatoma.active && bocatoma.userPlaced) pins.push({ idx: findProfIdx(bocatoma), col: '#3b82f6', txt: 'Bocatoma' });
+    if (bridge && bridge.active && bridge.userPlaced)       pins.push({ idx: findProfIdx(bridge),   col: '#ef4444', txt: 'Puente' });
+    if (embalse && embalse.active)                          pins.push({ idx: findProfIdx(embalse),  col: '#0ea5e9', txt: 'Embalse' });
     pins.forEach(p => {
       const i = Math.max(0, Math.min(profArr.length - 1, p.idx));
       const x = px + (i / Math.max(1, profArr.length - 1)) * pw;
-      const y = py + ph - ((profArr[i] - pMinZ) / (pMaxZ - pMinZ)) * (ph - 16) - 4;
+      const y = py + ph - ((profArr[i] - pMinZ) / Math.max(1, pMaxZ - pMinZ)) * (ph - 16) - 4;
       ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#e2e8f0'; ctx.fillText(`${p.txt} (${profArr[i]}m)`, Math.min(680, x + 5), y - 4);
     });
