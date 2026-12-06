@@ -269,6 +269,7 @@
 
   let ensoMode = 'cycle', shockType = null, shockMonthsLeft = 0;
   let ccTemp = 0.0, ccRain = 0;
+  let trasvaseM3s = 0, baseLandfillCapTon = 0;
 
   // Acuífero editable
   let aqPorosity = 5.0, aqPerm = 1.0, aqThick = 1.0, aqAreaKm2 = 3.0, aqInfiltPct = 14, aqPumpAllow = 50;
@@ -598,7 +599,7 @@
 
     const hasRiver = riverC > 0 && bocatoma.active;
     const qRiverBocatoma = hasRiver ? bocatomaBaseFlowM3s(bocatoma.c) * Math.max(0.22, seasonFactor) : 0;
-    const qUsableM3Day = (hpSup && hasRiver) ? hpSup.qAvailM3Day : (qRiverBocatoma * 0.90 * 86400);
+    const qUsableM3Day = ((hpSup && hasRiver) ? hpSup.qAvailM3Day : (qRiverBocatoma * 0.90 * 86400)) + (trasvaseM3s * 86400);
     const pecWaterM3Day = hpPec ? hpPec.totalWaterM3Day : 0;
     const waterDemandM3Day = Math.max(1, (totalPop * waterCons) / 1000 + pecWaterM3Day);
 
@@ -666,9 +667,9 @@
 
     // 3. PTAP + PTAR + BIOSÓLIDOS + CALIDAD DEL RÍO
     const landfillFreePctPre = landfillCapTon > 1 ? Math.max(0, ((landfillCapTon - landfillUsedTon) / landfillCapTon) * 100) : 0;
-    const qOutM3Day = hpSup
-      ? Math.max(100, hpSup.qInstM3Day)
-      : ((riverC > 0 ? 1.66 : 0.05) * flowScale() * Math.max(0.3, seasonFactor) * 86400);
+    const qOutM3Day = (hpSup
+    ? Math.max(100, hpSup.qInstM3Day)
+    : ((riverC > 0 ? 1.66 : 0.05) * flowScale() * Math.max(0.3, seasonFactor) * 86400)) + (trasvaseM3s * 86400);
     const wt = IT.evaluateWaterTech(infraCfg, {
       rawWaterAvailM3Day, waterDemandM3Day, forestPct, totalPop,
       landfillFreePct: landfillFreePctPre, qOutM3Day, tempAdd: clim.tempAdd, forestHa, areaRatio: areaRatio()
@@ -866,6 +867,16 @@
         addLog,
         triggerShock: (type, dur) => { shockType = type; shockMonthsLeft = Math.max(1, Number(dur) || 12); },
         plantForestHa: (ha) => {
+        getTrasvaseM3s: () => trasvaseM3s,
+        setTrasvaseM3s: (v) => {
+          trasvaseM3s = Math.max(0, Number(v) || 0);
+          window.__stiTrasvaseM3s = trasvaseM3s;
+        },
+        expandLandfillPct: (pct) => {
+          if (baseLandfillCapTon <= 0) baseLandfillCapTon = landfillCapTon;
+          const addTon = baseLandfillCapTon * (Math.max(1, Number(pct) || 100) / 100);
+          landfillCapTon += addTon;
+        }
           const n = Math.max(1, Math.round(ha / Math.max(0.2, approxHpc)));
           return plantForestCells(n) * approxHpc;
         }
@@ -994,7 +1005,9 @@
     shockType = null; shockMonthsLeft = 0;
     stiHistory = []; eventLog = []; loggedFlags = {};
     firstLimit = null; breachByStave = {};
-
+    trasvaseM3s = 0;
+    baseLandfillCapTon = 0;
+    window.__stiTrasvaseM3s = 0;
     if (window.STIMatrizPoter && window.STIMatrizPoter.onReset) window.STIMatrizPoter.onReset();
 
     const dims = getTargetDims();

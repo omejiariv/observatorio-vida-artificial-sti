@@ -325,6 +325,7 @@
       const m = sc.metrics;
       return `<tr>
         <td><strong>${sc.nombre}</strong><br><small style="color:#64748b">${sc.createdAt}</small></td>
+        ${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}
         <td>Año ${m.anio} (${2026 + m.anio})</td>
         <td>${fmt(m.pop, '', 0)}</td>
         <td><strong>${fmt(m.isti, '/100', 0)}</strong> ${i > 0 ? deltaBadge(m.isti, base.isti, true, '', 0) : ''}</td>
@@ -385,6 +386,7 @@
       const m = sc.metrics;
       return `<tr>
         <td><strong>${sc.nombre}</strong><div style="font-size:10px;color:#94a3b8">${sc.basinName} · ${sc.createdAt}</div></td>
+        ${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}
         <td>Año ${m.anio}<br><span style="font-size:10px;color:#94a3b8">(${2026 + m.anio})</span></td>
         <td>${fmt(m.pop, '', 0)}</td>
         <td><strong>${fmt(m.isti, '', 0)}</strong>${i > 0 ? deltaBadge(m.isti, base.isti, true, '', 0) : ''}</td>

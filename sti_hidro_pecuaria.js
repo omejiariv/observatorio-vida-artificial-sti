@@ -163,7 +163,8 @@
     const qMin = Math.max(0.001, Number(hidro.q_min_m3s) || 0);
     const qEco = Math.max(0, Number(hidro.q_eco_m3s) || 0);
     const qMax = Math.max(qMed, Number(hidro.q_max_m3s) || 0);
-    const qDisp = Math.max(0.001, qMed - qEco);
+    const qTrasv = Math.max(0, Number(window.__stiTrasvaseM3s) || 0);
+  const qDisp = Math.max(0.001, qMed - qEco + qTrasv);
 
     const qRurh = readRurhM3s();
 
@@ -186,7 +187,7 @@
     const odDropMed = Math.min(4.8, pec.dboConcMedMgL * 0.14);
 
     return {
-      qMed, qMin, qEco, qMax, qDisp,
+      qMed, qMin, qEco, qMax, qDisp, qTrasv,
       qRurh, qDom, qPec, qDemTotal,
       iuaPct, iuaCat, iuaColor,
       pec, odDropMed,
@@ -276,7 +277,7 @@
       iuaEl.innerHTML = `
         <span>IUA estimado (${BASE_SIM_YEAR + simYear}): <strong style="color:${bal.iuaColor};">${bal.iuaPct.toFixed(1)}% · ${bal.iuaCat}</strong></span>
         <div style="font-size:0.65rem; color:#cbd5e1; margin-top:2px;">
-          Demanda: RURH ${fmtQ(bal.qRurh)} · Dom ${fmtQ(bal.qDom)} · Pec ${fmtQ(bal.qPec)} | Disp: ${fmtQ(bal.qDisp)}
+          Demanda: RURH ${fmtQ(bal.qRurh)} · Dom ${fmtQ(bal.qDom)} · Pec ${fmtQ(bal.qPec)} | Disp: ${fmtQ(bal.qDisp)}${bal.qTrasv > 0 ? ` (+${bal.qTrasv.toFixed(1)} trasv.)` : ''}
         </div>
       `;
       iuaEl.style.borderColor = bal.iuaColor;

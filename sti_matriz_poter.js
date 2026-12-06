@@ -1,11 +1,11 @@
 /* ============================================================================
-   OBSERVATORIO DE INTELIGENCIA HIDROTERRITORIAL v6.3
+   OBSERVATORIO DE INTELIGENCIA HIDROTERRITORIAL v6.3.1
    Módulo: sti_matriz_poter.js
    Matriz Prospectiva de Intervenciones en el Tiempo (Año, Mes · Estilo POTER)
-   - Catálogo de 6 familias de intervención + Stress-Test climático
+   - Catálogo de 6 familias: Saneamiento (incl. Trasvase + PTAR Terciario),
+     Pecuario, Conservación/SbN, Urbano, Energía/RS (incl. Nuevo Vaso RS) y Clima
    - Ejecución determinística mensual (instantánea o en rampa gradual)
    - Línea de tiempo visual SVG (Gantt 2026–2060) + portafolios preconfigurados
-   - Integración nativa con Bitácora, Cabina Fija y Comparador Multi-Escenario
    ============================================================================ */
 (() => {
   const STORAGE_KEY = 'sti_matriz_poter_v63';
@@ -13,33 +13,36 @@
   const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
   const FAMILIES = {
-    saneamiento: { label: 'Agua y Saneamiento',   color: '#38bdf8' },
-    pecuario:    { label: 'Pecuario y Rural',     color: '#f59e0b' },
-    conservacion:{ label: 'Conservación y SbN',   color: '#10b981' },
-    urbano:      { label: 'Urbano y Movilidad',   color: '#a855f7' },
-    energia:     { label: 'Energía y Residuos',   color: '#eab308' },
-    clima:       { label: 'Clima (Stress-Test)',  color: '#f43f5e' }
+    saneamiento:  { label: 'Agua y Saneamiento',   color: '#38bdf8' },
+    pecuario:     { label: 'Pecuario y Rural',     color: '#f59e0b' },
+    conservacion: { label: 'Conservación y SbN',   color: '#10b981' },
+    urbano:       { label: 'Urbano y Movilidad',   color: '#a855f7' },
+    energia:      { label: 'Energía y Residuos',   color: '#eab308' },
+    clima:        { label: 'Clima (Stress-Test)',  color: '#f43f5e' }
   };
 
   const ACTIONS = {
-    ptar_cov:        { fam: 'saneamiento',  label: 'Cobertura PTAR (%)',             el: 'stiPtarCov',     unit: '%',       min: 0,   max: 100,  step: 5,   defVal: 80,   defDur: 36, mode: 'slider' },
-    ptar_eff:        { fam: 'saneamiento',  label: 'Eficiencia remoción PTAR (%)',   el: 'stiPtarEff',     unit: '%',       min: 30,  max: 96,   step: 2,   defVal: 84,   defDur: 24, mode: 'slider' },
-    ptap_cap:        { fam: 'saneamiento',  label: 'Capacidad PTAP (%)',             el: 'stiPtapCap',     unit: '%',       min: 20,  max: 150,  step: 5,   defVal: 110,  defDur: 24, mode: 'slider' },
-    ptap_eff:        { fam: 'saneamiento',  label: 'Eficiencia PTAP / ANC (%)',      el: 'stiPtapEff',     unit: '%',       min: 40,  max: 98,   step: 2,   defVal: 88,   defDur: 24, mode: 'slider' },
-    water_cons:      { fam: 'saneamiento',  label: 'Dotación agua (L/hab/d)',        el: 'stiWaterCons',   unit: ' L/h/d',  min: 70,  max: 220,  step: 5,   defVal: 125,  defDur: 36, mode: 'slider' },
-    biodig:          { fam: 'pecuario',     label: 'Biodigestores / excretas (%)',   el: '__BIODIG__',     unit: '%',       min: 0,   max: 100,  step: 5,   defVal: 75,   defDur: 24, mode: 'slider' },
-    agri_tech:       { fam: 'pecuario',     label: 'Tecnificación / Silvopastoril',  el: 'stiAgri',        unit: '%',       min: 0,   max: 80,   step: 5,   defVal: 50,   defDur: 36, mode: 'slider' },
-    restauracion_ha: { fam: 'conservacion', label: 'Restauración riparia (+ha)',     el: null,             unit: ' ha',     min: 50,  max: 15000,step: 50,  defVal: 1200, defDur: 36, mode: 'reforest' },
-    psa_res:         { fam: 'conservacion', label: 'Resistencia PSA predios (%)',    el: 'stiVolResRange', unit: '%',       min: 0,   max: 100,  step: 5,   defVal: 90,   defDur: 12, mode: 'slider' },
-    aq_infilt:       { fam: 'conservacion', label: 'Recarga / Infiltración SbN (%)', el: 'stiAqInfilt',    unit: '%',       min: 2,   max: 35,   step: 1,   defVal: 22,   defDur: 36, mode: 'slider' },
-    mob_eff:         { fam: 'urbano',       label: 'Movilidad limpia / PM2.5 (%)',   el: 'stiMobTechEff',  unit: '%',       min: 15,  max: 95,   step: 5,   defVal: 75,   defDur: 36, mode: 'slider' },
-    school_rooms:    { fam: 'urbano',       label: 'Equipamientos / aulas',          el: 'stiSchoolRooms', unit: ' aulas',  min: 2,   max: 30,   step: 1,   defVal: 18,   defDur: 24, mode: 'slider' },
-    compost:         { fam: 'energia',      label: 'Compostaje / Economía Circ. RS', el: 'stiCompost',     unit: '%',       min: 0,   max: 60,   step: 5,   defVal: 45,   defDur: 24, mode: 'slider' },
-    energy_save:     { fam: 'energia',      label: 'Transición / Ahorro energético', el: 'stiEnergy',      unit: '%',       min: 0,   max: 90,   step: 5,   defVal: 70,   defDur: 36, mode: 'slider' },
-    shock_nino:      { fam: 'clima',        label: 'Pulso El Niño severo (meses)',   el: null,             unit: ' m',      min: 6,   max: 48,   step: 6,   defVal: 18,   defDur: 1,  mode: 'shock_nino' },
-    shock_nina:      { fam: 'clima',        label: 'Pulso La Niña intensa (meses)',  el: null,             unit: ' m',      min: 6,   max: 48,   step: 6,   defVal: 18,   defDur: 1,  mode: 'shock_nina' },
-    cc_temp:         { fam: 'clima',        label: 'Calentamiento regional (+°C)',   el: 'stiCCTemp',      unit: ' °C',     min: 0,   max: 3.5,  step: 0.1, defVal: 1.5,  defDur: 60, mode: 'slider' },
-    cc_rain:         { fam: 'clima',        label: 'Anomalía precipitación (%)',     el: 'stiCCRain',      unit: '%',       min: -25, max: 25,   step: 1,   defVal: -10,  defDur: 60, mode: 'slider' }
+    ptar_cov:        { fam: 'saneamiento',  label: 'Cobertura PTAR (%)',                      el: 'stiPtarCov',     unit: '%',       min: 0,   max: 100,   step: 5,   defVal: 80,   defDur: 36, mode: 'slider' },
+    ptar_eff:        { fam: 'saneamiento',  label: 'Eficiencia remoción PTAR (%)',            el: 'stiPtarEff',     unit: '%',       min: 30,  max: 96,    step: 2,   defVal: 84,   defDur: 24, mode: 'slider' },
+    ptar_terciario:  { fam: 'saneamiento',  label: 'PTAR Terciario (Cob. 100% + Rem. %)',     el: null,             unit: '%',       min: 86,  max: 96,    step: 2,   defVal: 96,   defDur: 36, mode: 'ptar_terciario' },
+    trasvase_m3s:    { fam: 'saneamiento',  label: 'Trasvase / Oferta importada (+m³/s)',     el: null,             unit: ' m³/s',   min: 0,   max: 40,    step: 0.5, defVal: 12,   defDur: 24, mode: 'trasvase' },
+    ptap_cap:        { fam: 'saneamiento',  label: 'Capacidad PTAP (%)',                      el: 'stiPtapCap',     unit: '%',       min: 20,  max: 150,   step: 5,   defVal: 110,  defDur: 24, mode: 'slider' },
+    ptap_eff:        { fam: 'saneamiento',  label: 'Eficiencia PTAP / ANC (%)',               el: 'stiPtapEff',     unit: '%',       min: 40,  max: 98,    step: 2,   defVal: 88,   defDur: 24, mode: 'slider' },
+    water_cons:      { fam: 'saneamiento',  label: 'Dotación agua (L/hab/d)',                 el: 'stiWaterCons',   unit: ' L/h/d',  min: 70,  max: 220,   step: 5,   defVal: 125,  defDur: 36, mode: 'slider' },
+    biodig:          { fam: 'pecuario',     label: 'Biodigestores / excretas (%)',            el: '__BIODIG__',     unit: '%',       min: 0,   max: 100,   step: 5,   defVal: 75,   defDur: 24, mode: 'slider' },
+    agri_tech:       { fam: 'pecuario',     label: 'Tecnificación / Silvopastoril',           el: 'stiAgri',        unit: '%',       min: 0,   max: 80,    step: 5,   defVal: 50,   defDur: 36, mode: 'slider' },
+    restauracion_ha: { fam: 'conservacion', label: 'Restauración riparia (+ha)',              el: null,             unit: ' ha',     min: 50,  max: 15000, step: 50,  defVal: 1200, defDur: 36, mode: 'reforest' },
+    psa_res:         { fam: 'conservacion', label: 'Resistencia PSA predios (%)',             el: 'stiVolResRange', unit: '%',       min: 0,   max: 100,   step: 5,   defVal: 90,   defDur: 12, mode: 'slider' },
+    aq_infilt:       { fam: 'conservacion', label: 'Recarga / Infiltración SbN (%)',          el: 'stiAqInfilt',    unit: '%',       min: 2,   max: 35,    step: 1,   defVal: 22,   defDur: 36, mode: 'slider' },
+    mob_eff:         { fam: 'urbano',       label: 'Movilidad limpia / PM2.5 (%)',            el: 'stiMobTechEff',  unit: '%',       min: 15,  max: 95,    step: 5,   defVal: 75,   defDur: 36, mode: 'slider' },
+    school_rooms:    { fam: 'urbano',       label: 'Equipamientos / aulas',                   el: 'stiSchoolRooms', unit: ' aulas',  min: 2,   max: 30,    step: 1,   defVal: 18,   defDur: 24, mode: 'slider' },
+    nuevo_vaso_rs:   { fam: 'energia',      label: 'Nuevo Vaso Relleno Sanitario (+% cap.)',  el: null,             unit: '% cap.',  min: 25,  max: 300,   step: 25,  defVal: 100,  defDur: 1,  mode: 'landfill_expand' },
+    compost:         { fam: 'energia',      label: 'Compostaje / Economía Circ. RS (%)',      el: 'stiCompost',     unit: '%',       min: 0,   max: 60,    step: 5,   defVal: 45,   defDur: 24, mode: 'slider' },
+    energy_save:     { fam: 'energia',      label: 'Transición / Ahorro energético (%)',      el: 'stiEnergy',      unit: '%',       min: 0,   max: 90,    step: 5,   defVal: 70,   defDur: 36, mode: 'slider' },
+    shock_nino:      { fam: 'clima',        label: 'Pulso El Niño severo (meses)',            el: null,             unit: ' m',      min: 6,   max: 48,    step: 6,   defVal: 18,   defDur: 1,  mode: 'shock_nino' },
+    shock_nina:      { fam: 'clima',        label: 'Pulso La Niña intensa (meses)',           el: null,             unit: ' m',      min: 6,   max: 48,    step: 6,   defVal: 18,   defDur: 1,  mode: 'shock_nina' },
+    cc_temp:         { fam: 'clima',        label: 'Calentamiento regional (+°C)',            el: 'stiCCTemp',      unit: ' °C',     min: 0,   max: 3.5,   step: 0.1, defVal: 1.5,  defDur: 60, mode: 'slider' },
+    cc_rain:         { fam: 'clima',        label: 'Anomalía precipitación (%)',              el: 'stiCCRain',      unit: '%',       min: -25, max: 25,    step: 1,   defVal: -10,  defDur: 60, mode: 'slider' }
   };
 
   const PRESETS = {
@@ -50,17 +53,21 @@
     pacto_hidrico: {
       name: '1. Pacto Territorial por la Seguridad Hídrica (2026–2050)',
       items: [
-        { anio: 1,  mes: 6,  accion: 'biodig',          valor: 55,   modo: 'rampa', dur: 24, capex: 18,  nota: 'Programa de reconversión porcícola Fase I', activo: true },
-        { anio: 2,  mes: 1,  accion: 'psa_res',         valor: 90,   modo: 'rampa', dur: 12, capex: 12,  nota: 'Blindaje financiero PSA y adquisición predios', activo: true },
-        { anio: 3,  mes: 1,  accion: 'ptar_cov',        valor: 80,   modo: 'rampa', dur: 36, capex: 145, nota: 'Ampliación saneamiento urbano e interceptores', activo: true },
-        { anio: 3,  mes: 1,  accion: 'ptar_eff',        valor: 84,   modo: 'rampa', dur: 24, capex: 35,  nota: 'Optimización remoción DBO₅ en PTAR', activo: true },
-        { anio: 4,  mes: 3,  accion: 'restauracion_ha', valor: 1500, modo: 'rampa', dur: 48, capex: 22,  nota: 'Restauración riparia y conectividad cuenca alta', activo: true },
-        { anio: 5,  mes: 1,  accion: 'ptap_eff',        valor: 88,   modo: 'rampa', dur: 24, capex: 28,  nota: 'Reducción de pérdidas ANC y modernización PTAP', activo: true },
-        { anio: 5,  mes: 1,  accion: 'water_cons',      valor: 125,  modo: 'rampa', dur: 36, capex: 8,   nota: 'Cultura del agua y micromedición eficiente', activo: true },
-        { anio: 7,  mes: 1,  accion: 'mob_eff',         valor: 75,   modo: 'rampa', dur: 36, capex: 65,  nota: 'Electromovilidad y control de emisiones PM2.5', activo: true },
-        { anio: 7,  mes: 1,  accion: 'compost',         valor: 45,   modo: 'rampa', dur: 24, capex: 16,  nota: 'Economía circular y valorización de orgánicos', activo: true },
-        { anio: 10, mes: 1,  accion: 'ptar_cov',        valor: 95,   modo: 'rampa', dur: 24, capex: 90,  nota: 'Consolidación cobertura PTAR Fase II (2036)', activo: true },
-        { anio: 10, mes: 1,  accion: 'biodig',          valor: 85,   modo: 'rampa', dur: 24, capex: 15,  nota: 'Cierre de brecha manejo de excretas (85%)', activo: true }
+        { anio: 1,  mes: 6,  accion: 'biodig',          valor: 55,   modo: 'rampa',       dur: 24, capex: 18,  nota: 'Reconversión porcícola y biodigestores Fase I', activo: true },
+        { anio: 2,  mes: 1,  accion: 'psa_res',         valor: 90,   modo: 'rampa',       dur: 12, capex: 12,  nota: 'Blindaje financiero PSA y predios estratégicos', activo: true },
+        { anio: 2,  mes: 6,  accion: 'trasvase_m3s',    valor: 12,   modo: 'rampa',       dur: 24, capex: 85,  nota: 'Optimización oferta importada (Riogrande II / La Fe)', activo: true },
+        { anio: 3,  mes: 1,  accion: 'ptar_cov',        valor: 85,   modo: 'rampa',       dur: 36, capex: 145, nota: 'Ampliación saneamiento urbano e interceptores Fase I', activo: true },
+        { anio: 3,  mes: 1,  accion: 'ptar_eff',        valor: 86,   modo: 'rampa',       dur: 24, capex: 35,  nota: 'Optimización biológica remoción DBO₅ en PTAR', activo: true },
+        { anio: 4,  mes: 3,  accion: 'restauracion_ha', valor: 1500, modo: 'rampa',       dur: 48, capex: 22,  nota: 'Restauración riparia y conectividad cuenca alta', activo: true },
+        { anio: 5,  mes: 1,  accion: 'ptap_eff',        valor: 90,   modo: 'rampa',       dur: 24, capex: 28,  nota: 'Reducción de pérdidas ANC y modernización PTAP', activo: true },
+        { anio: 5,  mes: 1,  accion: 'water_cons',      valor: 125,  modo: 'rampa',       dur: 36, capex: 8,   nota: 'Cultura del agua y micromedición eficiente', activo: true },
+        { anio: 6,  mes: 1,  accion: 'nuevo_vaso_rs',   valor: 125,  modo: 'instantaneo', dur: 1,  capex: 48,  nota: 'Habilitación Nuevo Vaso RS (La Pradera Fase II)', activo: true },
+        { anio: 7,  mes: 1,  accion: 'mob_eff',         valor: 75,   modo: 'rampa',       dur: 36, capex: 65,  nota: 'Electromovilidad y control de emisiones PM2.5', activo: true },
+        { anio: 7,  mes: 1,  accion: 'compost',         valor: 50,   modo: 'rampa',       dur: 24, capex: 18,  nota: 'Economía circular y valorización de orgánicos', activo: true },
+        { anio: 10, mes: 1,  accion: 'ptar_terciario',  valor: 96,   modo: 'rampa',       dur: 36, capex: 165, nota: 'Interceptores 100% + Tratamiento Terciario PTAR', activo: true },
+        { anio: 10, mes: 1,  accion: 'biodig',          valor: 90,   modo: 'rampa',       dur: 24, capex: 15,  nota: 'Cierre de brecha manejo de excretas (90%)', activo: true },
+        { anio: 16, mes: 1,  accion: 'nuevo_vaso_rs',   valor: 150,  modo: 'instantaneo', dur: 1,  capex: 55,  nota: 'Vaso RS Fase III + aprovechamiento energético', activo: true },
+        { anio: 26, mes: 1,  accion: 'nuevo_vaso_rs',   valor: 150,  modo: 'instantaneo', dur: 1,  capex: 60,  nota: 'Expansión horizonte residuos sólidos 2052–2070', activo: true }
       ]
     },
     stress_nino: {
@@ -82,7 +89,7 @@
     ...PRESETS.stress_nino.items.map(x => ({ ...x }))
   ];
 
-  let state = { portfolioName: PRESETS.tendencial.name, items: [] };
+  let state = { presetKey: 'tendencial', portfolioName: PRESETS.tendencial.name, items: [] };
   let runtime = {};
   let currentMonthIdx = 0;
   let modalEl = null;
@@ -94,15 +101,15 @@
   function normalizeItem(raw) {
     const act = ACTIONS[raw.accion] ? raw.accion : 'ptar_cov';
     const def = ACTIONS[act];
-    const isShock = def.mode === 'shock_nino' || def.mode === 'shock_nina';
+    const instantOnly = def.mode === 'shock_nino' || def.mode === 'shock_nina' || def.mode === 'landfill_expand';
     return {
       id: raw.id || uid(),
       anio: Math.max(0, Math.min(60, Math.round(Number(raw.anio) || 0))),
       mes: Math.max(1, Math.min(12, Math.round(Number(raw.mes) || 1))),
       accion: act,
       valor: Number.isFinite(Number(raw.valor)) ? Number(raw.valor) : def.defVal,
-      modo: isShock ? 'instantaneo' : (raw.modo === 'instantaneo' ? 'instantaneo' : 'rampa'),
-      dur: isShock ? 1 : Math.max(1, Math.min(120, Math.round(Number(raw.dur) || def.defDur))),
+      modo: instantOnly ? 'instantaneo' : (raw.modo === 'instantaneo' ? 'instantaneo' : 'rampa'),
+      dur: instantOnly ? 1 : Math.max(1, Math.min(120, Math.round(Number(raw.dur) || def.defDur))),
       capex: Math.max(0, Number(raw.capex) || 0),
       nota: String(raw.nota || '').trim(),
       activo: raw.activo !== false
@@ -120,6 +127,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.items)) {
           state = {
+            presetKey: String(parsed.presetKey || ''),
             portfolioName: String(parsed.portfolioName || 'Portafolio Personalizado'),
             items: parsed.items.map(normalizeItem)
           };
@@ -154,8 +162,9 @@
     const min = el.min !== '' ? Number(el.min) : -Infinity;
     const max = el.max !== '' ? Number(el.max) : Infinity;
     let v = Math.max(min, Math.min(max, Number(val)));
-    if (step && step >= 1) v = Math.round(v);
+    if (step && step >= 1) v = Math.round(v / step) * step;
     else v = Number(v.toFixed(2));
+    v = Math.max(min, Math.min(max, v));
     el.value = String(v);
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -177,7 +186,7 @@
       const def = ACTIONS[it.accion];
       if (!def) continue;
       const startM = Math.max(1, it.anio * 12 + (it.mes - 1));
-      const rt = runtime[it.id] || (runtime[it.id] = { started: false, done: false, startVal: null, plantedHa: 0 });
+      const rt = runtime[it.id] || (runtime[it.id] = { started: false, done: false, startVal: null, startVal2: null, plantedHa: 0 });
       if (rt.done || currentMonthIdx < startM) continue;
 
       if (def.mode === 'shock_nino' || def.mode === 'shock_nina') {
@@ -189,6 +198,67 @@
           }
           rt.started = true;
           rt.done = true;
+        }
+        continue;
+      }
+
+      if (def.mode === 'landfill_expand') {
+        if (currentMonthIdx === startM) {
+          if (typeof ctx.expandLandfillPct === 'function') ctx.expandLandfillPct(it.valor);
+          if (typeof ctx.addLog === 'function') {
+            ctx.addLog(`[POTER] Nuevo Vaso RS habilitado (+${it.valor}% cap. base)${it.nota ? ' · ' + it.nota : ''}.`, 'info');
+          }
+          rt.started = true;
+          rt.done = true;
+        }
+        continue;
+      }
+
+      if (def.mode === 'trasvase') {
+        if (typeof ctx.setTrasvaseM3s !== 'function') continue;
+        const dur = it.modo === 'rampa' ? Math.max(1, it.dur) : 1;
+        if (!rt.started) {
+          rt.started = true;
+          rt.startVal = typeof ctx.getTrasvaseM3s === 'function' ? ctx.getTrasvaseM3s() : 0;
+          if (typeof ctx.addLog === 'function') {
+            ctx.addLog(`[POTER] Inicia Trasvase hídrico (${rt.startVal.toFixed(1)} → +${it.valor} m³/s${dur > 1 ? ` en ${dur}m` : ''}).`, 'info');
+          }
+        }
+        const elapsed = currentMonthIdx - startM + 1;
+        const frac = Math.min(1, elapsed / dur);
+        const curVal = Number((rt.startVal + (it.valor - rt.startVal) * frac).toFixed(2));
+        ctx.setTrasvaseM3s(curVal);
+        if (frac >= 1) {
+          rt.done = true;
+          if (dur > 1 && typeof ctx.addLog === 'function') {
+            ctx.addLog(`[POTER] Trasvase en operación plena: +${it.valor} m³/s.`, 'info');
+          }
+        }
+        continue;
+      }
+
+      if (def.mode === 'ptar_terciario') {
+        const elCov = findControlElement('stiPtarCov');
+        const elEff = findControlElement('stiPtarEff');
+        if (!elCov && !elEff) continue;
+        const dur = it.modo === 'rampa' ? Math.max(1, it.dur) : 1;
+        if (!rt.started) {
+          rt.started = true;
+          rt.startVal = elCov ? Number(elCov.value) || 0 : 100;
+          rt.startVal2 = elEff ? Number(elEff.value) || 50 : 80;
+          if (typeof ctx.addLog === 'function') {
+            ctx.addLog(`[POTER] Inicia PTAR Terciario (Cob. ${rt.startVal}→100% · Rem. ${rt.startVal2}→${it.valor}% en ${dur}m).`, 'info');
+          }
+        }
+        const elapsed = currentMonthIdx - startM + 1;
+        const frac = Math.min(1, elapsed / dur);
+        if (elCov) setSliderValue(elCov, rt.startVal + (100 - rt.startVal) * frac, 5);
+        if (elEff) setSliderValue(elEff, rt.startVal2 + (it.valor - rt.startVal2) * frac, 2);
+        if (frac >= 1) {
+          rt.done = true;
+          if (typeof ctx.addLog === 'function') {
+            ctx.addLog(`[POTER] PTAR Terciario consolidado (Cob. 100% · Remoción DBO ${it.valor}%).`, 'info');
+          }
         }
         continue;
       }
@@ -270,7 +340,7 @@
         padding: 16px 18px; color: #e2e8f0; box-shadow: 0 18px 46px rgba(0,0,0,0.75);
       }
       .pot-grid-add {
-        display: grid; grid-template-columns: 62px 72px 215px 86px 96px 72px 84px 1fr auto;
+        display: grid; grid-template-columns: 62px 72px 230px 86px 96px 72px 84px 1fr auto;
         gap: 6px; align-items: end; background: rgba(15,23,42,0.85);
         border: 1px solid rgba(56,189,248,0.28); border-radius: 8px; padding: 8px 10px; margin-top: 10px;
       }
@@ -302,14 +372,14 @@
       </div>`;
     }
     const maxEndYear = Math.max(
-      26,
+      28,
       ...active.map(it => {
         const def = ACTIONS[it.accion];
         const spanM = (def && (def.mode === 'shock_nino' || def.mode === 'shock_nina')) ? Number(it.valor) : (it.modo === 'rampa' ? it.dur : 1);
         return Math.ceil((it.anio * 12 + it.mes + spanM) / 12) + 2;
       })
     );
-    const w = 1040, padL = 235, padR = 24, padT = 26, rowH = 21;
+    const w = 1040, padL = 248, padR = 24, padT = 26, rowH = 20;
     const plotW = w - padL - padR;
     const h = padT + active.length * rowH + 14;
     const xOfMonth = m => padL + (m / (maxEndYear * 12)) * plotW;
@@ -340,11 +410,11 @@
       const rt = runtime[it.id];
       const statusTxt = rt ? (rt.done ? '✓' : (rt.started ? '▶' : '')) : '';
       const shortLbl = `${def.label} (${it.valor}${def.unit})`;
-      const lbl = shortLbl.length > 34 ? shortLbl.slice(0, 33) + '…' : shortLbl;
+      const lbl = shortLbl.length > 36 ? shortLbl.slice(0, 35) + '…' : shortLbl;
       return `
-        <text x="${padL - 8}" y="${y + 13}" fill="#e2e8f0" font-size="10.2" text-anchor="end">${lbl}</text>
+        <text x="${padL - 8}" y="${y + 13}" fill="#e2e8f0" font-size="10.1" text-anchor="end">${lbl}</text>
         <rect x="${x1}" y="${y + 3}" width="${bw}" height="12" rx="3" fill="${fam.color}" fill-opacity="${rt && rt.done ? '0.92' : '0.68'}" stroke="${fam.color}" stroke-width="1"/>
-        <text x="${x1 + bw + 4}" y="${y + 12}" fill="${fam.color}" font-size="9.3" font-weight="700">A${it.anio}·${MONTHS[it.mes - 1]} ${statusTxt}</text>
+        <text x="${x1 + bw + 4}" y="${y + 12}" fill="${fam.color}" font-size="9.2" font-weight="700">A${it.anio}·${MONTHS[it.mes - 1]} ${statusTxt}</text>
       `;
     }).join('');
 
@@ -388,7 +458,7 @@
       <div class="bar"><button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
       <div class="sheet">
         <h1>Matriz Prospectiva de Intervenciones (Estilo POTER) · ${state.portfolioName}</h1>
-        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.3 · Intervenciones activas: ${active.length} · CAPEX estimado: $${totalCapex.toLocaleString('es-CO')} M USD · Generado: ${new Date().toLocaleString('es-CO')}</div>
+        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.3.1 · Intervenciones activas: ${active.length} · CAPEX estimado: $${totalCapex.toLocaleString('es-CO')} M USD · Generado: ${new Date().toLocaleString('es-CO')}</div>
         <table>
           <thead><tr><th>Fecha (Año · Mes)</th><th>Familia</th><th>Intervención</th><th>Meta / Valor</th><th>Ejecución</th><th>CAPEX</th><th>Observación</th><th>Estado</th></tr></thead>
           <tbody>${trs || '<tr><td colspan="8" style="text-align:center;">Sin intervenciones programadas (Tendencial).</td></tr>'}</tbody>
@@ -412,6 +482,9 @@
       `<option value="${k}">[${FAMILIES[a.fam].label}] ${a.label}</option>`
     ).join('');
     const monthOpts = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+    const presetOpts = Object.entries(PRESETS).map(([k, p]) =>
+      `<option value="${k}" ${state.presetKey === k ? 'selected' : ''}>${p.name}</option>`
+    ).join('');
 
     const rowsHtml = state.items.length ? state.items.map(it => {
       const def = ACTIONS[it.accion] || ACTIONS.ptar_cov;
@@ -439,8 +512,8 @@
       <div id="stiPoterBox">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid rgba(56,189,248,0.3); padding-bottom:8px;">
           <div>
-            <strong style="font-size:14.5px; color:#7dd3fc;">📅 Matriz Prospectiva de Intervenciones en el Tiempo (Estilo POTER · v6.3)</strong>
-            <div style="font-size:11px; color:#94a3b8;">Programa decisiones por Año y Mes con rampas graduales o pulsos climáticos. Se ejecuta automáticamente al pulsar <strong>Iniciar</strong>.</div>
+            <strong style="font-size:14.5px; color:#7dd3fc;">📅 Matriz Prospectiva de Intervenciones en el Tiempo (Estilo POTER · v6.3.1)</strong>
+            <div style="font-size:11px; color:#94a3b8;">Portafolio activo: <strong style="color:#e2e8f0;">${state.portfolioName}</strong> · Se ejecuta automáticamente al pulsar <strong>Iniciar</strong>.</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" id="potBtnExportJson" class="btn sm">Exportar JSON</button>
@@ -454,11 +527,8 @@
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <span style="font-size:11px; color:#94a3b8;">Portafolio base:</span>
             <select id="potPresetSel" style="background:#0f172a;color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);border-radius:6px;padding:4px 8px;font-size:11.5px;">
-              <option value="">— Seleccionar portafolio preconfigurado —</option>
-              <option value="tendencial">${PRESETS.tendencial.name}</option>
-              <option value="pacto_hidrico">${PRESETS.pacto_hidrico.name}</option>
-              <option value="stress_nino">${PRESETS.stress_nino.name}</option>
-              <option value="pacto_resiliente">${PRESETS.pacto_resiliente.name}</option>
+              <option value="">— Personalizado / Elegir portafolio —</option>
+              ${presetOpts}
             </select>
             <button type="button" id="potBtnApplyPreset" class="btn sm" style="border-color:#34d399;color:#6ee7b7;">Cargar Portafolio</button>
           </div>
@@ -479,7 +549,7 @@
           <div><label>Modo</label><select id="potInModo"><option value="rampa">Rampa gradual</option><option value="instantaneo">Instantáneo</option></select></div>
           <div><label>Rampa (m)</label><input type="number" id="potInDur" min="1" max="120" value="24" /></div>
           <div><label>CAPEX (M$)</label><input type="number" id="potInCapex" min="0" step="1" value="0" /></div>
-          <div><label>Descripción / Hito</label><input type="text" id="potInNota" placeholder="Ej. Ampliación PTAR fase II..." /></div>
+          <div><label>Descripción / Hito</label><input type="text" id="potInNota" placeholder="Ej. Nuevo Vaso RS / Trasvase / PTAR..." /></div>
           <div><button type="button" id="potBtnAdd" class="btn sm" style="border-color:#34d399;color:#6ee7b7;height:28px;">+ Añadir</button></div>
         </div>
 
@@ -503,7 +573,7 @@
       const mEl = document.getElementById('potInModo');
       if (vEl) { vEl.value = d.defVal; vEl.min = d.min; vEl.max = d.max; vEl.step = d.step; }
       if (dEl) dEl.value = d.defDur;
-      if (mEl) mEl.value = (d.mode === 'shock_nino' || d.mode === 'shock_nina') ? 'instantaneo' : 'rampa';
+      if (mEl) mEl.value = (d.mode === 'shock_nino' || d.mode === 'shock_nina' || d.mode === 'landfill_expand') ? 'instantaneo' : 'rampa';
     });
 
     document.getElementById('potBtnClose')?.addEventListener('click', () => { modalEl.style.display = 'none'; });
@@ -512,6 +582,7 @@
       const k = document.getElementById('potPresetSel')?.value;
       if (!k || !PRESETS[k]) return;
       state = {
+        presetKey: k,
         portfolioName: PRESETS[k].name,
         items: PRESETS[k].items.map(normalizeItem)
       };
@@ -532,6 +603,7 @@
         activo: true
       });
       state.items.push(item);
+      state.presetKey = '';
       if (state.portfolioName.startsWith('0. Tendencial')) state.portfolioName = 'Portafolio Personalizado';
       saveStore();
       renderModal();
@@ -569,6 +641,7 @@
       btn.addEventListener('click', () => {
         state.items = state.items.filter(x => x.id !== btn.dataset.id);
         delete runtime[btn.dataset.id];
+        state.presetKey = '';
         saveStore();
         renderModal();
       });
@@ -601,6 +674,7 @@
 
   function getState() {
     return {
+      presetKey: state.presetKey || '',
       portfolioName: state.portfolioName,
       items: state.items.map(x => ({ ...x }))
     };
@@ -609,6 +683,7 @@
   function loadState(next) {
     if (!next || !Array.isArray(next.items)) return;
     state = {
+      presetKey: String(next.presetKey || ''),
       portfolioName: String(next.portfolioName || 'Portafolio Cargado'),
       items: next.items.map(normalizeItem)
     };
