@@ -436,6 +436,7 @@
           Array.from(sel.options).some(o => o.value === 'mixto')
         );
         if (archSel) archSel.value = d.suggestedArchetype;
+        schoolRooms = d.suggestedArchetype === 'urbano' ? 12 : (d.suggestedArchetype === 'mixto' ? 8 : 5);
       }
       initDemography();
       if (window.STIDemografia && window.STIDemografia.seedInitialUrban) {
@@ -736,7 +737,8 @@
     }
     const coalPct = sinEnergyRealBasin ? 100 : (coalCapTon > 1 ? Math.max(0, (coalRemTon / coalCapTon) * 100) : 0);
     // 7. EQUIPAMIENTOS Y GOBERNANZA
-    const capPerRoom = Math.max(40, Math.round(40 * Math.pow(areaRatio(), 0.9) * (initPop >= 100000 ? 12 : 1)));
+    const popRoomScale = initPop >= 100000 ? Math.round((initPop * 0.115) / 16) : 0;
+    const capPerRoom = Math.max(40, Math.round(40 * Math.pow(areaRatio(), 0.9) * (initPop >= 100000 ? 12 : 1)), popRoomScale);
     const schoolCap = Math.max(40, schoolRooms * capPerRoom);
     const schoolScore = Math.min(100, (schoolCap / Math.max(1, children08)) * 100);
     const refTimeMin = 95 * Math.sqrt(areaRatio());
@@ -993,7 +995,19 @@
     aquiferM3 = aquiferCapM3;
 
     embalseCapM3 = 450000 * flowScale();
-    embalseM3 = embalse.active ? embalseCapM3 * 0.72 : 0;
+    const activeBasinEmb = (typeof Supa !== 'undefined' && Supa && Supa.getActiveBasin) ? Supa.getActiveBasin() : null;
+    const realEmb = (activeBasinEmb && window.STIEmbalses && window.STIEmbalses.getBasinCoupling)
+      ? window.STIEmbalses.getBasinCoupling(activeBasinEmb, stiGrid, SCOLS, SROWS) : null;
+    if (realEmb && realEmb.volUtilM3 > 0) {
+      embalse.active = true;
+      embalse.r = realEmb.primaryR;
+      embalse.c = realEmb.primaryC;
+      embalseCapM3 = realEmb.volUtilM3;
+      embalseM3 = embalseCapM3 * 0.72;
+      addLog(`[Embalses v6.4] Acoplados (${realEmb.count}): ${realEmb.names.join(', ')} (${realEmb.volUtilMm3.toFixed(1)} Mm³ útiles).`, 'info');
+    } else {
+      embalseM3 = embalse.active ? embalseCapM3 * 0.72 : 0;
+    }
     embalseSediment = 0;
     deforestAccumHa = 0;
     totalWoodDeforestHa = 0;
@@ -1392,6 +1406,9 @@
     }
 
     // Embalse
+    if (window.STIEmbalses && window.STIEmbalses.renderOnMap) {
+      window.STIEmbalses.renderOnMap(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
+    }
     if (embalse.active) {
       const ex = ox + embalse.c * cw, ey = oy + embalse.r * ch;
       ctx.fillStyle = '#0369a1';

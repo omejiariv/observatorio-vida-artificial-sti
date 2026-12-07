@@ -59,6 +59,7 @@
         { anio: 3,  mes: 1,  accion: 'ptar_cov',        valor: 85,   modo: 'rampa',       dur: 36, capex: 145, nota: 'Ampliación saneamiento urbano e interceptores Fase I', activo: true },
         { anio: 3,  mes: 1,  accion: 'ptar_eff',        valor: 86,   modo: 'rampa',       dur: 24, capex: 35,  nota: 'Optimización biológica remoción DBO₅ en PTAR', activo: true },
         { anio: 4,  mes: 3,  accion: 'restauracion_ha', valor: 1500, modo: 'rampa',       dur: 48, capex: 22,  nota: 'Restauración riparia y conectividad cuenca alta', activo: true },
+        { anio: 4,  mes: 1,  accion: 'school_rooms',    valor: 18,   modo: 'rampa',       dur: 36, capex: 45,  nota: 'Plan maestro de infraestructura educativa (100% cob.)', activo: true },
         { anio: 5,  mes: 1,  accion: 'ptap_eff',        valor: 90,   modo: 'rampa',       dur: 24, capex: 28,  nota: 'Reducción de pérdidas ANC y modernización PTAP', activo: true },
         { anio: 5,  mes: 1,  accion: 'water_cons',      valor: 125,  modo: 'rampa',       dur: 36, capex: 8,   nota: 'Cultura del agua y micromedición eficiente', activo: true },
         { anio: 6,  mes: 1,  accion: 'nuevo_vaso_rs',   valor: 125,  modo: 'instantaneo', dur: 1,  capex: 48,  nota: 'Habilitación Nuevo Vaso RS (La Pradera Fase II)', activo: true },
