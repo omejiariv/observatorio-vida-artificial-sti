@@ -1409,7 +1409,7 @@
     if (window.STIEmbalses && window.STIEmbalses.renderOnMap) {
       window.STIEmbalses.renderOnMap(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
     }
-    if (embalse.active) {
+    if (embalse.active && !(Supa && Supa.getActiveBasin())) {
       const ex = ox + embalse.c * cw, ey = oy + embalse.r * ch;
       ctx.fillStyle = '#0369a1';
       ctx.beginPath(); ctx.ellipse(ex - 5, ey - 2, 18, 9, 0.45, 0, Math.PI * 2); ctx.fill();
@@ -1445,7 +1445,7 @@
     const bocZ = (realElevGrid && realElevGrid[bocatoma.r]) ? Math.round(realElevGrid[bocatoma.r][bocatoma.c]) : (profileElev[bocatoma.c] || 0);
     if (bocatoma.active && bocatoma.userPlaced) drawPin(bocatoma.r, bocatoma.c, '#3b82f6', `Bocatoma ${bocZ}m`);
     if (bridge && bridge.active && bridge.userPlaced) drawPin(bridge.r, bridge.c, '#ef4444', 'Puente');
-    if (currentTemplateKey !== 'empty' && !customBasinEmpty) drawPin(school.r, school.c, '#facc15', 'Centralidad');
+    if (currentTemplateKey !== 'empty' && !customBasinEmpty && !(Supa && Supa.getActiveBasin())) drawPin(school.r, school.c, '#facc15', 'Centralidad');
 
     // Vista exclusiva: Coberturas GEE (Dynamic World) en resolución nativa
     if (stiView === 'gee') {
@@ -1520,7 +1520,7 @@
     const pins = [];
     if (bocatoma && bocatoma.active && bocatoma.userPlaced) pins.push({ idx: findProfIdx(bocatoma), col: '#3b82f6', txt: 'Bocatoma' });
     if (bridge && bridge.active && bridge.userPlaced)       pins.push({ idx: findProfIdx(bridge),   col: '#ef4444', txt: 'Puente' });
-    if (embalse && embalse.active)                          pins.push({ idx: findProfIdx(embalse),  col: '#0ea5e9', txt: 'Embalse' });
+    if (embalse && embalse.active && !(Supa && Supa.getActiveBasin())) pins.push({ idx: findProfIdx(embalse), col: '#0ea5e9', txt: 'Embalse' });
     pins.forEach(p => {
       const i = Math.max(0, Math.min(profArr.length - 1, p.idx));
       const x = px + (i / Math.max(1, profArr.length - 1)) * pw;
