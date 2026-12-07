@@ -1239,9 +1239,6 @@
   function renderMap() {
     const ctx = App.ctx;
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
-    if (stiView === 'escuelas' && isFirstClick && window.STIViasEscuelas && window.STIViasEscuelas.handleCanvasClick) {
-      if (window.STIViasEscuelas.handleCanvasClick(px, py, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH)) return;
-    }
     const cw = mapW / SCOLS, ch = mapH / SROWS;
     const s = lastSnapshot;
     const clim = s.clim;
@@ -1386,9 +1383,10 @@
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
     }
 
-    // Pestañas seleccionables: Escuelas Rurales y Red Vial (v6.6)
+    // Pestañas seleccionables: Escuelas Rurales y Red Vial (v6.6.1)
     if (stiView === 'vias' && window.STIViasEscuelas && window.STIViasEscuelas.renderViasTab) {
       window.STIViasEscuelas.renderViasTab(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
+      if (Supa && Supa.getActiveBasin() && Supa.renderContour) Supa.renderContour(ctx, ox, oy, mapW, mapH);
     } else if (stiView === 'escuelas' && window.STIViasEscuelas && window.STIViasEscuelas.renderEscuelasTab) {
       window.STIViasEscuelas.renderEscuelasTab(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
     }
@@ -1909,6 +1907,9 @@
   // ================= INTERACCIÓN CON EL MAPA (INSPECTOR DEM + PPAM REAL) =================
   function handlePointer(px, py, isFirstClick) {
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
+    if (stiView === 'escuelas' && isFirstClick && window.STIViasEscuelas && window.STIViasEscuelas.handleCanvasClick) {
+      if (window.STIViasEscuelas.handleCanvasClick(px, py, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH)) return;
+    }
     const c = Math.floor(((px - ox) / mapW) * SCOLS);
     const r = Math.floor(((py - oy) / mapH) * SROWS);
     if (r < 0 || r >= SROWS || c < 0 || c >= SCOLS) return;
