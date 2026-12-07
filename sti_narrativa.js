@@ -7,6 +7,136 @@
      @media print Carta) e impresión directa a PDF.
    ============================================================================ */
 (() => {
+
+  function buildIsseChartsAndAnalysis(s) {
+    const rawList = Array.isArray(s.services) ? s.services
+      : (Array.isArray(s.items) ? s.items
+      : (Array.isArray(s.pillars) ? s.pillars
+      : (Array.isArray(s.sse) ? s.sse : [])));
+
+    const svcs = rawList.length >= 5 ? rawList.slice(0, 5).map(it => ({
+      name: it.name || it.label || it.title || 'Servicio',
+      val: Math.max(0, Math.min(100, Math.round(Number(it.val ?? it.score ?? it.pct ?? 0)))),
+      delta: Number(it.delta ?? it.diff ?? 0),
+      detail: it.detail || it.bio || it.desc || ''
+    })) : [
+      { name: 'Regulación hídrica y sedimentos', val: Math.round(s.aqPct || 80), delta: 0, detail: `Acuífero ${s.aqPct || 100}%` },
+      { name: 'Purificación y asimilación (OD)', val: Math.min(100, Math.round(((s.odMgL || 5) / 8) * 100)), delta: 0, detail: `OD ${(s.odMgL || 0).toFixed(1)} mg/L` },
+      { name: 'Captura y reserva de carbono', val: Math.min(100, Math.round(s.forestPct || 80)), delta: 0, detail: `${(s.protectedCarbonT || 0).toLocaleString('es-CO')} tC` },
+      { name: 'Provisión hídrica y alimentaria', val: Math.min(100, Math.round(s.ptapCov || 70)), delta: 0, detail: `IUA ${(s.iuaPct || 0).toFixed(1)}% · PTAP ${s.ptapCov || 0}%` },
+      { name: 'Hábitat y conectividad riparia', val: Math.min(100, Math.round((s.forestPct || 60) * 0.8)), delta: 0, detail: `Bosque ${(s.forestHa || 0).toLocaleString('es-CO')} ha` }
+    ];
+
+    const shortLabels = ['Regulación\nhídrica', 'Purificación\n(OD)', 'Reserva de\ncarbono', 'Provisión\nhídrica/alim.', 'Hábitat y\nriparia'];
+    const colors = ['#0284c7', '#7c3aed', '#059669', '#0d9488', '#d97706'];
+    const cx = 175, cy = 138, R = 86;
+
+    const ptAt = (idx, pct) => {
+      const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+      const r = (Math.max(0, Math.min(100, pct)) / 100) * R;
+      return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+    };
+
+    const rings = [25, 50, 75, 100].map(lvl => {
+      const pts = [0, 1, 2, 3, 4].map(i => ptAt(i, lvl).map(n => n.toFixed(1)).join(',')).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="${lvl === 75 ? '#10b981' : '#cbd5e1'}" stroke-width="${lvl === 75 ? '1.3' : '0.9'}" ${lvl === 75 ? 'stroke-dasharray="4 3"' : ''}/>`;
+    }).join('');
+
+    const axes = [0, 1, 2, 3, 4].map(i => {
+      const [x2, y2] = ptAt(i, 100);
+      const [lx, ly] = ptAt(i, 123);
+      const lines = shortLabels[i].split('\n');
+      return `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#cbd5e1" stroke-width="0.9"/>
+        <text x="${lx.toFixed(1)}" y="${(ly - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">${lines[0]}</text>
+        <text x="${lx.toFixed(1)}" y="${(ly + 8).toFixed(1)}" text-anchor="middle" font-size="9.2" fill="#334155">${lines[1] || ''} (${svcs[i].val}%)</text>`;
+    }).join('');
+
+    const basePts = svcs.map((sv, i) => ptAt(i, Math.max(0, Math.min(100, sv.val - sv.delta))).map(n => n.toFixed(1)).join(',')).join(' ');
+    const nowPts  = svcs.map((sv, i) => ptAt(i, sv.val).map(n => n.toFixed(1)).join(',')).join(' ');
+    const dots = svcs.map((sv, i) => {
+      const [x, y] = ptAt(i, sv.val);
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${colors[i]}" stroke="#fff" stroke-width="1.5"/>`;
+    }).join('');
+
+    const radarSvg = `
+      <svg viewBox="0 0 350 272" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
+        ${rings}
+        ${axes}
+        <polygon points="${basePts}" fill="rgba(148,163,184,0.16)" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <polygon points="${nowPts}" fill="rgba(2,132,199,0.22)" stroke="#0284c7" stroke-width="2.2"/>
+        ${dots}
+        <text x="175" y="264" text-anchor="middle" font-size="9" fill="#475569">Azul sólido: Año ${s.simYear} (${s.calYear}) · Gris punteado: Año 0 · Verde punteado: Umbral 75%</text>
+      </svg>`;
+
+    const barRows = svcs.map((sv, i) => {
+      const baseV = Math.max(0, Math.min(100, sv.val - sv.delta));
+      const y = 24 + i * 44;
+      const bw = 220;
+      const wNow = (sv.val / 100) * bw;
+      const wBase = (baseV / 100) * bw;
+      const col = sv.val >= 75 ? '#059669' : (sv.val >= 50 ? '#d97706' : '#dc2626');
+      const dTxt = sv.delta > 0 ? `+${sv.delta}` : (sv.delta < 0 ? `${sv.delta}` : '=');
+      return `
+        <text x="8" y="${y + 8}" font-size="10.2" font-weight="700" fill="#0f172a">${escHtml(sv.name)}</text>
+        <rect x="8" y="${y + 14}" width="${bw}" height="12" rx="4" fill="#e2e8f0"/>
+        <rect x="8" y="${y + 14}" width="${wNow.toFixed(1)}" height="12" rx="4" fill="${col}"/>
+        <line x1="${(8 + wBase).toFixed(1)}" y1="${y + 12}" x2="${(8 + wBase).toFixed(1)}" y2="${y + 28}" stroke="#0f172a" stroke-width="2"/>
+        <line x1="${(8 + bw * 0.75).toFixed(1)}" y1="${y + 12}" x2="${(8 + bw * 0.75).toFixed(1)}" y2="${y + 28}" stroke="#059669" stroke-width="1.1" stroke-dasharray="2 2"/>
+        <text x="${8 + bw + 8}" y="${y + 24}" font-size="10.5" font-weight="700" fill="${col}">${sv.val}%</text>
+        <text x="${8 + bw + 44}" y="${y + 24}" font-size="9.5" font-weight="600" fill="${sv.delta >= 0 ? '#059669' : '#dc2626'}">(${dTxt})</text>`;
+    }).join('');
+
+    const barsSvg = `
+      <svg viewBox="0 0 320 264" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
+        <text x="8" y="13" font-size="10" font-weight="700" fill="#0369a1">DESEMPEÑO POR SERVICIO VS. LÍNEA BASE (MARCA NEGRA = AÑO 0)</text>
+        ${barRows}
+        <text x="8" y="256" font-size="9" fill="#475569">Línea verde punteada: meta de sostenibilidad (75/100) · Delta (Δ) frente al Año 0</text>
+      </svg>`;
+
+    const statusBadge = v => v >= 75
+      ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;">Óptimo</span>'
+      : (v >= 50
+        ? '<span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;">Alerta</span>'
+        : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;">Crítico</span>');
+
+    const recs = [
+      svcs[0].val >= 75
+        ? 'Sostener cobertura boscosa en cabeceras, rondas hídricas y monitoreo de recarga para blindar la regulación en eventos El Niño.'
+        : 'Priorizar Soluciones basadas en la Naturaleza (SbN) de infiltración, restauración en zonas de recarga y control de erosión.',
+      svcs[1].val >= 75
+        ? 'Mantener eficiencia de remoción PTAR y biodigestores pecuarios para asegurar oxígeno disuelto saludable incluso en estiaje.'
+        : 'Escalar cobertura y remoción PTAR junto con manejo de excretas pecuarias (>70%) para abatir la DBO₅ vertida al cauce.',
+      svcs[2].val >= 75
+        ? 'Consolidar blindaje financiero de predios PSA y mecanismos de mercados voluntarios/compensación de carbono territorial.'
+        : 'Ampliar adquisición y acuerdos de conservación PSA sobre áreas de bosque remanente y restauración activa.',
+      svcs[3].val >= 75
+        ? 'Mantener reducción de pérdidas (ANC), uso eficiente del agua y respaldo operativo de embalses y sistemas de potabilización.'
+        : 'Ampliar capacidad PTAP, reducir pérdidas en redes (ANC) y tecnificar sistemas agropecuarios para cerrar brecha de provisión.',
+      svcs[4].val >= 75
+        ? 'Fortalecer corredores riparios continuos y conectividad estructural entre los predios de conservación existentes.'
+        : 'Implementar galerías de bosque ripario (+ha en Matriz POTER) y contener expansión urbana sobre rondas y suelos protectores.'
+    ];
+
+    const cardsHtml = svcs.map((sv, i) => `
+      <div style="padding:8px 10px;border:1px solid #cbd5e1;border-left:4px solid ${colors[i]};border-radius:6px;background:#f8fafc;margin-bottom:7px;font-size:11.8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px;">
+          <strong style="color:#0c4a6e;">${i + 1}. ${escHtml(sv.name)}</strong>
+          <span>${statusBadge(sv.val)} <strong style="color:#0f172a;">${sv.val}/100</strong> <small style="color:#475569;">(Δ ${sv.delta >= 0 ? '+' : ''}${sv.delta} pts)</small></span>
+        </div>
+        <div style="color:#334155;margin-bottom:3px;"><strong>Indicador biofísico:</strong> ${escHtml(sv.detail || 'Evaluado con rasters y balance real de la cuenca')}.</div>
+        <div style="color:#1e293b;"><strong>Lectura y acción sugerida:</strong> ${recs[i]}</div>
+      </div>`).join('');
+
+    return `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 10px;align-items:center;">
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">${radarSvg}</div>
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">${barsSvg}</div>
+      </div>
+      <div style="margin-top:8px;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#0369a1;margin-bottom:6px;">Análisis Detallado por Servicio Socio-Ecosistémico</div>
+        ${cardsHtml}
+      </div>`;
+  }
   function cleanInfoSuffix(s) {
     return String(s || '').replace(/\s*[ⓘℹ️]\s*/g, '').replace(/([)%.])\s*i\b/g, '$1').trim();
   }
@@ -314,7 +444,7 @@
         </svg>
         <div>
           <h1>Ficha de Diagnóstico Socio-Ecosistémico · ${escHtml(s.basinName)}</h1>
-          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.4.3 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
+          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.6 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
         </div>
       </div>
       <div class="badge">${escHtml(n.regime.label)}</div>
@@ -329,12 +459,13 @@
       <div class="kpi"><span>Conservación</span><strong>${s.prediosCount} predios</strong><small>${s.prediosHa.toLocaleString('es-CO')} ha · ${s.protectedCarbonT.toLocaleString('es-CO')} tC</small></div>
     </div>
 
-    <section class="card avoid-break">
-      <h2>Servicios Socio-Ecosistémicos (ISSE: ${s.isse}/100)</h2>
+    <section class="card">
+      <h2>Servicios Socio-Ecosistémicos (ISSE: ${s.isse}/100) — Perfil Gráfico y Análisis</h2>
       <table class="tbl">
         <thead><tr><th>Servicio</th><th>Nivel</th><th style="text-align:right;">Índice</th><th style="text-align:right;">Δ Año 0</th><th>Indicador biofísico</th></tr></thead>
         <tbody>${sseRows}</tbody>
       </table>
+      ${buildIsseChartsAndAnalysis(s)}
     </section>
 
     <section class="card">
@@ -349,7 +480,7 @@
     ${visualsBlock}
 
     <footer class="ft">
-      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.4.3 · Compatible SIHCLI-POTER)</span>
+      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.6 · Compatible SIHCLI-POTER)</span>
       <span>Factor limitante vigente: ${escHtml(s.limLabel)} (${s.limVal}%) · Clima: ${escHtml(s.ensoLabel)}</span>
     </footer>
   </div>

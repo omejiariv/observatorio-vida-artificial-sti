@@ -1239,6 +1239,9 @@
   function renderMap() {
     const ctx = App.ctx;
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
+    if (stiView === 'escuelas' && isFirstClick && window.STIViasEscuelas && window.STIViasEscuelas.handleCanvasClick) {
+      if (window.STIViasEscuelas.handleCanvasClick(px, py, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH)) return;
+    }
     const cw = mapW / SCOLS, ch = mapH / SROWS;
     const s = lastSnapshot;
     const clim = s.clim;
@@ -1381,6 +1384,13 @@
     // Contorno vectorial real de la cuenca IDEAM (Supabase)
     if (Supa && Supa.getActiveBasin()) {
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
+    }
+
+    // Pestañas seleccionables: Escuelas Rurales y Red Vial (v6.6)
+    if (stiView === 'vias' && window.STIViasEscuelas && window.STIViasEscuelas.renderViasTab) {
+      window.STIViasEscuelas.renderViasTab(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
+    } else if (stiView === 'escuelas' && window.STIViasEscuelas && window.STIViasEscuelas.renderEscuelasTab) {
+      window.STIViasEscuelas.renderEscuelasTab(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
     }
 
     // Mini barra de escala en vistas DEM y PPAM
@@ -1557,17 +1567,136 @@
 
   // ================= DECK DE 4 GRÁFICAS MULTIVARIABLES =================
   function renderMultiCharts() {
-    const drawMini = (id, seriesList, ghostList = []) => {
+    const drawMini = (id, seriesList, ghostList = [], opts = {}) => {
       const cv = document.getElementById(id);
       if (!cv) return;
+      const card = cv.closest('.mini-chart-card');
+      const isZoomed = Boolean(card && (card.classList.contains('panel-zoomed') || card.classList.contains('panel-fullscreen')));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cssW = isZoomed ? Math.max(540, Math.round(cv.clientWidth || 720)) : Math.max(300, Math.round(cv.clientWidth || 380));
+      const cssH = isZoomed ? Math.max(260, Math.round(cv.clientHeight || 360)) : 118;
+
+      if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)) {
+        cv.width = Math.round(cssW * dpr);
+        cv.height = Math.round(cssH * dpr);
+      }
+
       const c = cv.getContext('2d');
-      const w = cv.width, h = cv.height;
-      c.clearRect(0, 0, w, h);
-      c.strokeStyle = 'rgba(148, 163, 184, 0.11)'; c.lineWidth = 1;
-      for (let i = 1; i <= 3; i++) { const y = (h / 4) * i; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
-      ghostList.forEach(g => App.drawLine(c, w, h, g.vals, g.color, false, true));
-      seriesList.forEach(s => App.drawLine(c, w, h, s.vals, s.color, !!s.fill, false));
+      c.save();
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = cssW, h = cssH;
+
+      c.fillStyle = isZoomed ? '#071122' : '#081224';
+      c.fillRect(0, 0, w, h);
+
+      const padL = isZoomed ? 56 : 34;
+      const padR = isZoomed ? 22 : 10;
+      const padT = isZoomed ? 34 : 20;
+      const padB = isZoomed ? 28 : 14;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(30, h - padT - padB);
+
+      const yFmt = opts.yFmt || (t => `${Math.round(t * 100)}%`);
+      const ticks = isZoomed ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+      c.font = isZoomed ? '600 11.5px system-ui' : '600 8.8px system-ui';
+      c.textAlign = 'right';
+      c.textBaseline = 'middle';
+      ticks.forEach(t => {
+        const y = padT + ph * (1 - t);
+        c.strokeStyle = t === 0 ? 'rgba(148, 163, 184, 0.35)' : 'rgba(148, 163, 184, 0.16)';
+        c.lineWidth = 1;
+        c.beginPath(); c.moveTo(padL, y); c.lineTo(padL + pw, y); c.stroke();
+        c.fillStyle = isZoomed ? '#cbd5e1' : '#94a3b8';
+        c.fillText(yFmt(t), padL - 5, y);
+      });
+
+      const maxYr = Math.max(1, Math.floor(monthIndex / 12));
+      if (isZoomed) {
+        c.textAlign = 'center';
+        c.textBaseline = 'top';
+        const stepsX = Math.min(6, Math.max(2, maxYr));
+        for (let i = 0; i <= stepsX; i++) {
+          const frac = i / stepsX;
+          const x = padL + frac * pw;
+          c.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+          c.beginPath(); c.moveTo(x, padT); c.lineTo(x, padT + ph); c.stroke();
+          c.fillStyle = '#94a3b8';
+          c.fillText(`Año ${Math.round(frac * maxYr)}`, x, padT + ph + 7);
+        }
+      } else {
+        c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = '#64748b'; c.font = '8.5px system-ui';
+        c.fillText('A0', padL, padT + ph + 2);
+        c.textAlign = 'right';
+        c.fillText(`A${Math.floor(monthIndex / 12)}`, padL + pw, padT + ph + 2);
+      }
+
+      const plotSeries = (vals, color, fill, dashed) => {
+        if (!vals || !vals.length) return;
+        const m = vals.length;
+        c.save();
+        c.beginPath();
+        for (let i = 0; i < m; i++) {
+          const v = Math.max(0, Math.min(1.02, Number(vals[i]) || 0));
+          const x = padL + (m === 1 ? 0 : (i / (m - 1)) * pw);
+          const y = padT + ph * (1 - Math.min(1, v));
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        if (dashed) c.setLineDash(isZoomed ? [6, 5] : [4, 3]);
+        c.strokeStyle = color;
+        c.lineWidth = isZoomed ? (dashed ? 2.2 : 2.9) : (dashed ? 1.4 : 1.9);
+        c.lineJoin = 'round';
+        c.stroke();
+        c.setLineDash([]);
+
+        if (fill && m > 1) {
+          c.lineTo(padL + pw, padT + ph);
+          c.lineTo(padL, padT + ph);
+          c.closePath();
+          const grad = c.createLinearGradient(0, padT, 0, padT + ph);
+          grad.addColorStop(0, color + '38');
+          grad.addColorStop(1, color + '04');
+          c.fillStyle = grad;
+          c.fill();
+        }
+        const lastV = Math.max(0, Math.min(1, Number(vals[m - 1]) || 0));
+        const lx = padL + (m === 1 ? 0 : pw);
+        const ly = padT + ph * (1 - lastV);
+        c.beginPath();
+        c.arc(lx, ly, isZoomed ? 4.2 : 2.5, 0, Math.PI * 2);
+        c.fillStyle = color;
+        c.fill();
+        c.restore();
+      };
+
+      ghostList.forEach(g => plotSeries(g.vals, g.color, false, true));
+      seriesList.forEach(sr => plotSeries(sr.vals, sr.color, !!sr.fill, false));
+
+      const legItems = [
+        ...seriesList.map(sr => ({ name: sr.label || '', color: sr.color, dashed: false })),
+        ...ghostList.map(g => ({ name: g.label || 'Congelado A', color: g.color, dashed: true }))
+      ].filter(x => x.name);
+
+      let lx = padL;
+      const ly = isZoomed ? 16 : 9;
+      c.font = isZoomed ? '600 11.5px system-ui' : '600 8.8px system-ui';
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      legItems.forEach(it => {
+        const sw = isZoomed ? 14 : 9;
+        c.strokeStyle = it.color;
+        c.lineWidth = isZoomed ? 3 : 2.2;
+        if (it.dashed) c.setLineDash([3, 2]);
+        c.beginPath(); c.moveTo(lx, ly); c.lineTo(lx + sw, ly); c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = '#e2e8f0';
+        c.fillText(it.name, lx + sw + 4, ly);
+        lx += sw + 4 + c.measureText(it.name).width + (isZoomed ? 16 : 9);
+      });
+
+      c.restore();
     };
+
     const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
     const s = lastSnapshot;
@@ -1576,29 +1705,31 @@
     const maxP = Math.min(pMax * 1.05, Math.max(peakP * 1.35, 1000));
 
     drawMini('stiChartWater', [
-      { vals: stiHistory.map(d => d.waterSup / maxW), color: '#38bdf8', fill: true },
-      { vals: stiHistory.map(d => d.waterDem / maxW), color: '#f87171' },
-      { vals: stiHistory.map(d => d.aqPct / 100), color: '#34d399' }
-    ], ghostHistory ? [{ vals: ghostHistory.map(d => d.waterCov / 100), color: '#fbbf24' }] : []);
+      { vals: stiHistory.map(d => d.waterSup / maxW), color: '#38bdf8', fill: true, label: 'Oferta PTAP' },
+      { vals: stiHistory.map(d => d.waterDem / maxW), color: '#f87171', label: 'Demanda' },
+      { vals: stiHistory.map(d => d.aqPct / 100), color: '#34d399', label: 'Acuífero' }
+    ], ghostHistory ? [{ vals: ghostHistory.map(d => d.waterCov / 100), color: '#fbbf24', label: 'Congelado A' }] : []);
     setTxt('lblWaterChart', `PTAP ${s.potableCoveragePct.toFixed(0)}% · Aq ${s.aqPct.toFixed(0)}%`);
 
-    const popSeries = [{ vals: stiHistory.map(d => d.pop / maxP), color: '#38bdf8', fill: true }];
-    if (pMax <= maxP * 1.02) popSeries.push({ vals: stiHistory.map(() => pMax / maxP), color: '#fbbf24' });
-    drawMini('stiChartPop', popSeries, ghostHistory ? [{ vals: ghostHistory.map(d => d.pop / maxP), color: '#fde68a' }] : []);
+    const popSeries = [{ vals: stiHistory.map(d => d.pop / maxP), color: '#38bdf8', fill: true, label: 'Población' }];
+    if (pMax <= maxP * 1.02) popSeries.push({ vals: stiHistory.map(() => pMax / maxP), color: '#fbbf24', label: 'Techo Pmax' });
+    drawMini('stiChartPop', popSeries, ghostHistory ? [{ vals: ghostHistory.map(d => d.pop / maxP), color: '#fde68a', label: 'Congelado A' }] : [], {
+      yFmt: t => fmtNum(t * maxP)
+    });
     setTxt('lblPopChart', `${fmtNum(s.totalPop)} / ${fmtNum(pMax)}`);
 
     drawMini('stiChartFood', [
-      { vals: stiHistory.map(d => d.maize / 100), color: '#eab308', fill: true },
-      { vals: stiHistory.map(d => d.bean / 100), color: '#84cc16' }
-    ], ghostHistory ? [{ vals: ghostHistory.map(d => d.bean / 100), color: '#fde68a' }] : []);
+      { vals: stiHistory.map(d => d.maize / 100), color: '#facc15', fill: true, label: 'Maíz' },
+      { vals: stiHistory.map(d => d.bean / 100), color: '#84cc16', label: 'Fríjol' }
+    ], ghostHistory ? [{ vals: ghostHistory.map(d => d.bean / 100), color: '#fde68a', label: 'Congelado A' }] : []);
     setTxt('lblFoodChart', `M ${s.maizeCov.toFixed(0)}% · F ${s.beanCov.toFixed(0)}%`);
 
     drawMini('stiChartHealth', [
-      { vals: stiHistory.map(d => d.isti / 100), color: '#34d399', fill: true },
-      { vals: stiHistory.map(d => d.forest / 100), color: '#22c55e' },
-      { vals: stiHistory.map(d => d.coal / 100), color: '#94a3b8' },
-      { vals: stiHistory.map(d => d.landfill / 100), color: '#e879f9' }
-    ], ghostHistory ? [{ vals: ghostHistory.map(d => d.isti / 100), color: '#fde68a' }] : []);
+      { vals: stiHistory.map(d => d.isti / 100), color: '#34d399', fill: true, label: 'ISTI' },
+      { vals: stiHistory.map(d => d.forest / 100), color: '#22c55e', label: 'Bosque' },
+      { vals: stiHistory.map(d => d.coal / 100), color: '#94a3b8', label: 'Energía' },
+      { vals: stiHistory.map(d => d.landfill / 100), color: '#e879f9', label: 'Relleno' }
+    ], ghostHistory ? [{ vals: ghostHistory.map(d => d.isti / 100), color: '#fde68a', label: 'Congelado A' }] : []);
     setTxt('lblHealthChart', `ISTI ${s.isti.toFixed(0)} · B ${s.forestPct.toFixed(0)}%`);
   }
 
@@ -1862,6 +1993,10 @@
     }
     const leg = document.getElementById('legendBox');
     if (leg) {
+      if ((stiView === 'vias' || stiView === 'escuelas') && window.STIViasEscuelas && window.STIViasEscuelas.getLegendHTML) {
+        leg.innerHTML = window.STIViasEscuelas.getLegendHTML(stiView);
+        return;
+      }
       if (stiView === 'gee' && Rasters && Rasters.renderGEELegendHTML) {
         leg.innerHTML = Rasters.renderGEELegendHTML(realBioMeta);
         return;

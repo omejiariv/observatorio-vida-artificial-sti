@@ -28,14 +28,14 @@
     inset: 0;
     background: rgba(4, 9, 18, 0.84);
     backdrop-filter: blur(5px);
-    z-index: 90;
+    z-index: 99980 !important;
   }
 
   .zoom-bar {
     position: fixed;
     top: 12px;
     right: 18px;
-    z-index: 110;
+    z-index: 99999 !important;
     display: flex;
     gap: 6px;
     background: var(--panel);
@@ -50,7 +50,7 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    z-index: 100 !important;
+    z-index: 99990 !important;
     background: var(--panel) !important;
     border: 1px solid var(--accent) !important;
     box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75) !important;
@@ -88,8 +88,8 @@
     height: auto !important;
   }
 
-  .panel-zoomed.mini-chart-card canvas { height: 42vh !important; }
-  .panel-fullscreen.mini-chart-card canvas { height: 78vh !important; }
+  .panel-zoomed.mini-chart-card canvas { width: 100% !important; height: 54vh !important; display: block; }
+  .panel-fullscreen.mini-chart-card canvas { width: 100% !important; height: 80vh !important; display: block; }
   .panel-zoomed .chart-box canvas { height: 56vh !important; }
   .panel-fullscreen .chart-box canvas { height: 78vh !important; }
   .panel-zoomed .mini-chart-head, .panel-fullscreen .mini-chart-head { font-size: 0.92rem; margin-bottom: 10px; }
@@ -624,7 +624,7 @@
       <img src="https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/imagenes/CuencaVerdeLogo_V1.JPG" alt="Logo CuencaVerde" />
     </div>
     <div class="brand">
-      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v6.0</span></h1>
+      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v6.6</span></h1>
       <p>Autómatas celulares, ecohidrología espacial, hidrogeología de pozos y Barril de Liebig</p>
     </div>
   </div>
@@ -684,6 +684,8 @@
             <button class="chip-btn" data-stiview="ppam">Lluvia (PPAM)</button>
             <button class="chip-btn" data-stiview="isochrone">Isocronas Puente</button>
             <button class="chip-btn" data-stiview="holdridge">Zonas Holdridge</button>
+            <button class="chip-btn" data-stiview="escuelas">🏫 Escuelas Rurales</button>
+            <button class="chip-btn" data-stiview="vias">🛣️ Red Vial</button>
           </div>
 
           <div id="stiProfileBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:5px; padding:5px 7px; background:rgba(15,23,42,0.72); border:1px solid rgba(251,191,36,0.28); border-radius:6px; font-size:0.72rem;">
@@ -1392,6 +1394,7 @@
 <script src="sti_escenarios.js"></script>
 <script src="sti_matriz_poter.js"></script>
 <script src="sti_embalses.js"></script>
+<script src="sti_vias_escuelas.js"></script>
 
 <div id="zoomBackdrop" class="zoom-backdrop hidden"></div>
 <div id="zoomBar" class="zoom-bar hidden">
@@ -1408,9 +1411,21 @@
   const btn100 = document.getElementById('btnZoom100');
   const btnClose = document.getElementById('btnZoomClose');
   let activeEl = null;
+  let zoomPlaceholder = null;
+
+  function redrawZoomed() {
+    requestAnimationFrame(() => {
+      if (window.App && window.App.render) window.App.render();
+    });
+  }
 
   function openZoom(el, mode = 'zoomed') {
     if (activeEl && activeEl !== el) closeZoom();
+    if (!activeEl) {
+      zoomPlaceholder = document.createComment('zoom-placeholder');
+      if (el.parentNode) el.parentNode.insertBefore(zoomPlaceholder, el);
+      document.body.appendChild(el);
+    }
     activeEl = el;
     el.classList.remove('panel-zoomed', 'panel-fullscreen');
     el.classList.add(mode === 'full' ? 'panel-fullscreen' : 'panel-zoomed');
@@ -1418,15 +1433,24 @@
     bar.classList.remove('hidden');
     btn50.classList.toggle('primary', mode !== 'full');
     btn100.classList.toggle('primary', mode === 'full');
+    redrawZoomed();
   }
 
   function closeZoom() {
     if (!activeEl) return;
-    activeEl.classList.remove('panel-zoomed', 'panel-fullscreen');
+    const el = activeEl;
+    el.classList.remove('panel-zoomed', 'panel-fullscreen');
+    if (zoomPlaceholder && zoomPlaceholder.parentNode) {
+      zoomPlaceholder.parentNode.insertBefore(el, zoomPlaceholder);
+      zoomPlaceholder.remove();
+    }
+    zoomPlaceholder = null;
     activeEl = null;
     backdrop.classList.add('hidden');
     bar.classList.add('hidden');
+    redrawZoomed();
   }
+  window.addEventListener('resize', () => { if (activeEl) redrawZoomed(); });
 
   function addZoomTrigger(headerEl, targetEl, title) {
     if (!headerEl || !targetEl) return;
