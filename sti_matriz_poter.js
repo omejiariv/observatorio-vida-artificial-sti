@@ -1,5 +1,5 @@
 /* ============================================================================
-   OBSERVATORIO DE INTELIGENCIA HIDROTERRITORIAL v6.3.1
+   OBSERVATORIO DE INTELIGENCIA HIDROTERRITORIAL v6.4.3
    Módulo: sti_matriz_poter.js
    Matriz Prospectiva de Intervenciones en el Tiempo (Año, Mes · Estilo POTER)
    - Catálogo de 6 familias: Saneamiento (incl. Trasvase + PTAR Terciario),
@@ -83,6 +83,25 @@
     pacto_resiliente: {
       name: '3. Pacto Hídrico + Stress-Test Climático (Resiliencia)',
       items: []
+    },
+    cuenca_abastecedora: {
+      name: '4. Cuenca Abastecedora / Rural (SbN + Pecuario + Saneamiento)',
+      items: [
+        { anio: 1, mes: 1, accion: 'ptap_cap',        valor: 115,  modo: 'rampa', dur: 18, capex: 14, nota: 'Ampliación capacidad PTAP cabeceras y acueductos rurales', activo: true },
+        { anio: 1, mes: 3, accion: 'biodig',          valor: 65,   modo: 'rampa', dur: 24, capex: 12, nota: 'Reconversión porcícola/lechera y biodigestores Fase I', activo: true },
+        { anio: 1, mes: 6, accion: 'psa_res',         valor: 90,   modo: 'rampa', dur: 12, capex: 10, nota: 'Blindaje financiero PSA y adquisición predios estratégicos', activo: true },
+        { anio: 2, mes: 1, accion: 'ptar_cov',        valor: 80,   modo: 'rampa', dur: 30, capex: 32, nota: 'Saneamiento cabeceras municipales y sistemas rurales', activo: true },
+        { anio: 2, mes: 1, accion: 'ptar_eff',        valor: 86,   modo: 'rampa', dur: 24, capex: 12, nota: 'Optimización remoción DBO₅ en PTAR subregionales', activo: true },
+        { anio: 2, mes: 6, accion: 'ptap_eff',        valor: 90,   modo: 'rampa', dur: 24, capex: 9,  nota: 'Reducción pérdidas ANC y micromedición eficiente', activo: true },
+        { anio: 3, mes: 3, accion: 'restauracion_ha', valor: 1200, modo: 'rampa', dur: 48, capex: 18, nota: 'Restauración riparia y protección rondas afluentes embalse', activo: true },
+        { anio: 4, mes: 1, accion: 'agri_tech',       valor: 55,   modo: 'rampa', dur: 36, capex: 14, nota: 'Sistemas silvopastoriles y reconversión ganadera sostenible', activo: true },
+        { anio: 4, mes: 1, accion: 'aq_infilt',       valor: 22,   modo: 'rampa', dur: 36, capex: 7,  nota: 'Soluciones basadas en la Naturaleza (SbN) para recarga', activo: true },
+        { anio: 5, mes: 1, accion: 'school_rooms',    valor: 14,   modo: 'rampa', dur: 24, capex: 12, nota: 'Cierre de brecha equipamientos educativos subregionales', activo: true },
+        { anio: 6, mes: 1, accion: 'compost',         valor: 45,   modo: 'rampa', dur: 24, capex: 6,  nota: 'Valorización de orgánicos y economía circular rural', activo: true },
+        { anio: 7, mes: 1, accion: 'mob_eff',         valor: 75,   modo: 'rampa', dur: 30, capex: 16, nota: 'Movilidad limpia subregional y control PM2.5', activo: true },
+        { anio: 8, mes: 1, accion: 'biodig',          valor: 90,   modo: 'rampa', dur: 24, capex: 10, nota: 'Cierre de brecha manejo excretas pecuarias (90%)', activo: true },
+        { anio: 8, mes: 1, accion: 'ptar_cov',        valor: 95,   modo: 'rampa', dur: 24, capex: 22, nota: 'Consolidación saneamiento integral cuenca abastecedora (95%)', activo: true }
+      ]
     }
   };
   PRESETS.pacto_resiliente.items = [
@@ -459,7 +478,7 @@
       <div class="bar"><button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
       <div class="sheet">
         <h1>Matriz Prospectiva de Intervenciones (Estilo POTER) · ${state.portfolioName}</h1>
-        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.3.1 · Intervenciones activas: ${active.length} · CAPEX estimado: $${totalCapex.toLocaleString('es-CO')} M USD · Generado: ${new Date().toLocaleString('es-CO')}</div>
+        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.4.3 · Intervenciones activas: ${active.length} · CAPEX estimado: $${totalCapex.toLocaleString('es-CO')} M USD · Generado: ${new Date().toLocaleString('es-CO')}</div>
         <table>
           <thead><tr><th>Fecha (Año · Mes)</th><th>Familia</th><th>Intervención</th><th>Meta / Valor</th><th>Ejecución</th><th>CAPEX</th><th>Observación</th><th>Estado</th></tr></thead>
           <tbody>${trs || '<tr><td colspan="8" style="text-align:center;">Sin intervenciones programadas (Tendencial).</td></tr>'}</tbody>
@@ -513,7 +532,7 @@
       <div id="stiPoterBox">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid rgba(56,189,248,0.3); padding-bottom:8px;">
           <div>
-            <strong style="font-size:14.5px; color:#7dd3fc;">📅 Matriz Prospectiva de Intervenciones en el Tiempo (Estilo POTER · v6.3.1)</strong>
+            <strong style="font-size:14.5px; color:#7dd3fc;">📅 Matriz Prospectiva de Intervenciones en el Tiempo (Estilo POTER · v6.4.3)</strong>
             <div style="font-size:11px; color:#94a3b8;">Portafolio activo: <strong style="color:#e2e8f0;">${state.portfolioName}</strong> · Se ejecuta automáticamente al pulsar <strong>Iniciar</strong>.</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">

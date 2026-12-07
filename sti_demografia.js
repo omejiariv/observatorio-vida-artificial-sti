@@ -597,6 +597,7 @@
       const cw = mapW / lastGridDims.cols;
       const ch = mapH / lastGridDims.rows;
       ctx.save();
+    ctx.beginPath(); ctx.rect(ox, oy, mapW, mapH); ctx.clip();
       if (Supa.clipToBasin) Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
       ctx.fillStyle = 'rgba(244, 63, 94, 0.56)';
       ctx.strokeStyle = 'rgba(253, 164, 175, 0.85)';
@@ -793,7 +794,7 @@
         <button class="btn sm" id="btnDemoApply" style="font-size:0.69rem;" title="Aplicar P(2026), Pmax y pirámide real">Aplicar</button>
       </div>
       <label class="slider-inline" style="margin-top:4px; font-size:0.70rem;">
-        <input type="checkbox" id="stiDemoSeedsChk" checked />
+        <input type="checkbox" id="stiDemoSeedsChk" />
         <span>Halos semillas urbanas (cabeceras + c. poblados)</span>
       </label>
       <div id="stiDemoApplyNote" style="font-size:0.67rem; color:#94a3b8; margin-top:3px;"></div>

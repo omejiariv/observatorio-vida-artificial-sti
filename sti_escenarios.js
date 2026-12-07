@@ -6,6 +6,9 @@
    3. Gestor Multi-Escenario (guardar, comparar tabla + SVG, exportar JSON/PDF)
    ============================================================================ */
 (() => {
+  function cleanLimitTxt(s) {
+    return String(s || '—').replace(/\s*[ⓘℹ️]\s*/g, '').replace(/([)%.])\s*i\b/g, '$1').trim();
+  }
   const STORAGE_KEY = 'sti_escenarios_v62';
   let cockpitPinned = true;
   let baselineControls = null;
@@ -326,7 +329,6 @@
       const m = sc.metrics;
       return `<tr>
         <td><strong>${sc.nombre}</strong><br><small style="color:#64748b">${sc.createdAt}</small>${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#b45309;font-weight:700;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}</td>
-        ${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}
         <td>Año ${m.anio} (${2026 + m.anio})</td>
         <td>${fmt(m.pop, '', 0)}</td>
         <td><strong>${fmt(m.isti, '/100', 0)}</strong> ${i > 0 ? deltaBadge(m.isti, base.isti, true, '', 0) : ''}</td>
@@ -359,7 +361,7 @@
       <div class="bar"><button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
       <div class="sheet">
         <h1>Análisis Comparativo Multi-Escenario · ${basinName}</h1>
-        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.2 · Línea de referencia: ${scenarios[0].nombre} · Generado: ${new Date().toLocaleString('es-CO')}</div>
+        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.4.3 · Línea de referencia: ${scenarios[0].nombre} · Generado: ${new Date().toLocaleString('es-CO')}</div>
         <table>
           <thead><tr><th>Escenario</th><th>Horizonte</th><th>Población</th><th>ISTI</th><th>ISSE</th><th>IUA Real</th><th>Río (OD)</th><th>Bosque</th><th>PM2.5</th><th>Factor Limitante</th></tr></thead>
           <tbody>${trs}</tbody>
@@ -387,7 +389,6 @@
       const m = sc.metrics;
       return `<tr>
         <td><strong>${sc.nombre}</strong><div style="font-size:10px;color:#94a3b8">${sc.basinName} · ${sc.createdAt}</div>${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}</td>
-        ${(sc.poterSummary && sc.poterSummary.activeCount > 0) ? `<div style="font-size:9.8px;color:#fbbf24;">POTER: ${sc.poterSummary.activeCount} hitos · $${sc.poterSummary.capexMUsd}M USD</div>` : ''}
         <td>Año ${m.anio}<br><span style="font-size:10px;color:#94a3b8">(${2026 + m.anio})</span></td>
         <td>${fmt(m.pop, '', 0)}</td>
         <td><strong>${fmt(m.isti, '', 0)}</strong>${i > 0 ? deltaBadge(m.isti, base.isti, true, '', 0) : ''}</td>

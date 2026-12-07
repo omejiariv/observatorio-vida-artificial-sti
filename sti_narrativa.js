@@ -7,6 +7,9 @@
      @media print Carta) e impresión directa a PDF.
    ============================================================================ */
 (() => {
+  function cleanInfoSuffix(s) {
+    return String(s || '').replace(/\s*[ⓘℹ️]\s*/g, '').replace(/([)%.])\s*i\b/g, '$1').trim();
+  }
   let lastReportText = '';
 
   function ensureV6Dock() {
@@ -114,7 +117,7 @@
       ? String(firstLimit.name || '').replace(/[\u24d8\u2139]/g, '').replace(/\)\s*i\b/g, ')').trim()
       : '';
     const hitTxt = firstLimit
-      ? `El primer umbral territorial cedió en el Año ${firstLimit.year} (${firstLimit.month}) por ${cleanHitName} (Cap. ${firstLimit.family}).`
+      ? `El primer umbral territorial cedió en el Año ${firstLimit.year} (${firstLimit.month}) por ${cleanInfoSuffix(cleanHitName)} (Cap. ${firstLimit.family}).`
       : `Ninguna duela del Barril de Liebig ha cruzado aún su umbral irreversible de ruptura.`;
     const colapsoTxt = regime.label.includes('COLAPSO')
       ? `El sistema exhibe efecto dominó activo: la degradación del capital natural (ISSE ${s.isse}/100) y la caída de servicios de purificación/regulación arrastran infraestructura, salud (PM2.5 ${pm25.toFixed(1)} µg/m³) y estabilidad demográfica hacia un colapso socio-ecosistémico si no se aplican medidas estructurales.`
@@ -311,7 +314,7 @@
         </svg>
         <div>
           <h1>Ficha de Diagnóstico Socio-Ecosistémico · ${escHtml(s.basinName)}</h1>
-          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.3 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
+          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.4.3 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
         </div>
       </div>
       <div class="badge">${escHtml(n.regime.label)}</div>
@@ -346,7 +349,7 @@
     ${visualsBlock}
 
     <footer class="ft">
-      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.3 · Compatible SIHCLI-POTER)</span>
+      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.4.3 · Compatible SIHCLI-POTER)</span>
       <span>Factor limitante vigente: ${escHtml(s.limLabel)} (${s.limVal}%) · Clima: ${escHtml(s.ensoLabel)}</span>
     </footer>
   </div>
