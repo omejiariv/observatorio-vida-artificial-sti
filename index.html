@@ -1468,5 +1468,29 @@
 })();
 </script>
 
+
+<script>
+(() => {
+  function mountManualBtn() {
+    if (document.getElementById('btnManualUsuario')) return;
+    const allBtns = Array.from(document.querySelectorAll('button, a'));
+    const glos = allBtns.find(el => /glosario/i.test(el.textContent || ''));
+    const anchor = glos || document.getElementById('btnFreezeGhost') || document.getElementById('btnMatrizPoter');
+    if (!anchor || !anchor.parentElement) return;
+    const a = document.createElement('a');
+    a.id = 'btnManualUsuario';
+    a.href = 'manual_usuario.html';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.className = 'btn sm';
+    a.title = 'Abrir Guía de Usuario del Observatorio (imprimible a PDF)';
+    a.style.cssText = 'border-color:#38bdf8;color:#7dd3fc;text-decoration:none;display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;margin-left:4px;';
+    a.textContent = '📘 Manual';
+    anchor.parentElement.appendChild(a);
+  }
+  setTimeout(mountManualBtn, 900);
+  setInterval(mountManualBtn, 2000);
+})();
+</script>
 </body>
 </html>

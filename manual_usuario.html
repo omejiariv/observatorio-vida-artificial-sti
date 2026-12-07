@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Manual de Usuario — Observatorio de Inteligencia HidroTerritorial (v6.5)</title>
+<style>
+  :root {
+    --navy: #0b1426;
+    --deep: #0c4a6e;
+    --accent: #0284c7;
+    --teal: #0d9488;
+    --emerald: #059669;
+    --amber: #d97706;
+    --rose: #dc2626;
+    --violet: #7c3aed;
+    --ink: #0f172a;
+    --muted: #475569;
+    --line: #cbd5e1;
+    --soft: #f8fafc;
+    --bg: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    padding: 0 14px 40px;
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.55;
+    font-size: 14.2px;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(11, 20, 38, 0.96);
+    backdrop-filter: blur(8px);
+    color: #f8fafc;
+    margin: 0 -14px 18px;
+    padding: 10px 18px;
+    border-bottom: 2px solid #38bdf8;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .topbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.01em;
+  }
+  .topbar-brand span.ver {
+    background: rgba(56, 189, 248, 0.2);
+    border: 1px solid #38bdf8;
+    color: #7dd3fc;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .topbar-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .topbar-nav a {
+    color: #cbd5e1;
+    text-decoration: none;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 5px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .topbar-nav a:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
+  .topbar-actions { display: flex; gap: 8px; }
+  .btn {
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    background: #1e293b;
+    color: #f8fafc;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: #334155; }
+  .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .btn-primary:hover { background: #0369a1; }
+
+  .doc {
+    max-width: 1020px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 12px 34px rgba(15, 23, 42, 0.14);
+    overflow: hidden;
+  }
+  .hero {
+    background: linear-gradient(135deg, #0b1426 0%, #0c4a6e 60%, #0f766e 100%);
+    color: #fff;
+    padding: 34px 36px 28px;
+  }
+  .hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .hero-kicker {
+    display: inline-block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    background: rgba(56, 189, 248, 0.22);
+    border: 1px solid rgba(125, 211, 252, 0.55);
+    color: #bae6fd;
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+    font-weight: 700;
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+  .hero p.lead { margin: 0; max-width: 720px; color: #e0f2fe; font-size: 14.8px; }
+  .hero-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 22px; }
+  .hero-stat {
+    background: rgba(15, 23, 42, 0.42);
+    border: 1px solid rgba(125, 211, 252, 0.3);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+  .hero-stat span { display: block; font-size: 10.5px; text-transform: uppercase; color: #7dd3fc; letter-spacing: 0.04em; }
+  .hero-stat strong { display: block; font-size: 14px; color: #fff; margin-top: 2px; }
+
+  .content { padding: 26px 36px 34px; }
+  section.sec { margin-bottom: 30px; }
+  section.sec:last-child { margin-bottom: 0; }
+  .sec-hdr {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 6px;
+    margin-bottom: 14px;
+  }
+  .sec-num {
+    background: var(--deep);
+    color: #fff;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .sec-hdr h2 { margin: 0; font-size: 18px; color: var(--deep); letter-spacing: -0.01em; }
+  h3 { margin: 16px 0 8px; font-size: 14.8px; color: #0369a1; }
+  p { margin: 0 0 10px; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 12px 0; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+
+  .card {
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 12px 14px;
+  }
+  .card strong.title { display: block; font-size: 13.5px; color: var(--deep); margin-bottom: 4px; }
+  .card.hl { border-left: 4px solid var(--accent); }
+  .card.emerald { border-left: 4px solid var(--emerald); }
+  .card.amber { border-left: 4px solid var(--amber); }
+  .card.violet { border-left: 4px solid var(--violet); }
+
+  .steps { display: grid; gap: 10px; margin: 12px 0; }
+  .step {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 12px;
+    align-items: start;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 11px 14px;
+  }
+  .step-n {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+  }
+
+  .ui {
+    display: inline-block;
+    background: #0f172a;
+    color: #7dd3fc;
+    border: 1px solid #38bdf8;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ui.green { color: #6ee7b7; border-color: #10b981; }
+  .ui.amber { color: #fde68a; border-color: #f59e0b; }
+  .ui.violet { color: #ddd6fe; border-color: #a78bfa; }
+
+  .callout {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 11px 14px;
+    margin: 12px 0;
+    font-size: 13.5px;
+  }
+  .callout.warn { background: #fffbeb; border-color: #fde68a; border-left-color: var(--amber); }
+  .callout.good { background: #ecfdf5; border-color: #a7f3d0; border-left-color: var(--emerald); }
+  .callout strong { color: var(--deep); }
+  .callout.warn strong { color: #92400e; }
+  .callout.good strong { color: #065f46; }
+
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
+  table.tbl th, table.tbl td { padding: 8px 9px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+  table.tbl th { background: #f1f5f9; color: var(--deep); font-size: 11.2px; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 700; }
+  table.tbl tr:nth-child(even) td { background: #fafcff; }
+
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .p-ok { background: #dcfce7; color: #166534; }
+  .p-warn { background: #fef3c7; color: #92400e; }
+  .p-crit { background: #fee2e2; color: #991b1b; }
+
+  .diagram {
+    background: #0b1426;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 12px;
+    margin: 14px 0;
+  }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram-cap { color: #94a3b8; font-size: 11.5px; text-align: center; margin-top: 8px; }
+
+  .faq-item {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    background: var(--soft);
+  }
+  .faq-item strong { color: var(--deep); display: block; margin-bottom: 3px; }
+
+  footer.doc-ft {
+    background: #f1f5f9;
+    border-top: 1px solid var(--line);
+    padding: 14px 36px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .avoid-break { page-break-inside: avoid; break-inside: avoid; }
+
+  @media (max-width: 780px) {
+    .hero-meta, .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .content { padding: 18px 16px; }
+    .hero { padding: 22px 18px; }
+  }
+  @media print {
+    @page { size: letter portrait; margin: 11mm; }
+    body { background: #fff; padding: 0; font-size: 11.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .topbar { display: none !important; }
+    .doc { box-shadow: none; max-width: none; border-radius: 0; }
+    .hero { padding: 20px 24px; }
+    .content { padding: 16px 24px; }
+    .avoid-break, .card, .step, .diagram, .callout, .faq-item { page-break-inside: avoid; break-inside: avoid; }
+    .page-break { page-break-before: always; break-before: page; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-brand">
+    <svg width="24" height="24" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="19" fill="#0c4a6e" stroke="#38bdf8" stroke-width="2"/>
+      <path d="M20 7 C14 16 11 20 11 25 a9 9 0 0 0 18 0 c0-5-3-9-9-18z" fill="#38bdf8"/>
+    </svg>
+    <span>Guía de Usuario · Observatorio HidroTerritorial</span>
+    <span class="ver">v6.5</span>
+  </div>
+  <nav class="topbar-nav">
+    <a href="#s1">1. Visión</a>
+    <a href="#s2">2. Cabina</a>
+    <a href="#s3">3. Arranque</a>
+    <a href="#s4">4. Capas y Embalses</a>
+    <a href="#s5">5. Matriz POTER</a>
+    <a href="#s6">6. Escenarios y PDF</a>
+    <a href="#s7">7. Interpretación</a>
+    <a href="#s8">8. FAQ</a>
+  </nav>
+  <div class="topbar-actions">
+    <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+    <a class="btn" href="index.html">← Volver al Observatorio</a>
+  </div>
+</div>
+
+<main class="doc">
+  <header class="hero">
+    <div class="hero-top">
+      <div>
+        <div class="hero-kicker">Manual Operativo para Nuevos Usuarios · Compatible SIHCLI-POTER</div>
+        <h1>Observatorio de Inteligencia HidroTerritorial</h1>
+        <p class="lead">
+          Guía práctica para explorar cuencas reales del IDEAM, diagnosticar presiones hídricas, demográficas y pecuarias, acoplar la red nacional de embalses y simular portafolios de intervención prospectiva (Matriz POTER) a horizonte 2050+.
+        </p>
+      </div>
+      <svg width="68" height="68" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="30" fill="rgba(2,6,23,0.45)" stroke="#7dd3fc" stroke-width="2"/>
+        <path d="M32 10 C22 24 17 31 17 39 a15 15 0 0 0 30 0 c0-8-5-15-15-29z" fill="#38bdf8"/>
+        <path d="M25 39 c3 4.5 9 6 14 2" fill="none" stroke="#ecfeff" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="hero-meta">
+      <div class="hero-stat"><span>Unidades Reales</span><strong>115 NSS1 · IDEAM/PostGIS</strong></div>
+      <div class="hero-stat"><span>Embalses Colombia</span><strong>29 estratégicos (IDEAM)</strong></div>
+      <div class="hero-stat"><span>Motor Prospectivo</span><strong>Matriz POTER (6 familias)</strong></div>
+      <div class="hero-stat"><span>Entregables</span><strong>Fichas, Gantt y Comparador PDF</strong></div>
+    </div>
+  </header>
+
+  <div class="content">
+    <section class="sec" id="s1">
+      <div class="sec-hdr">
+        <span class="sec-num">1</span>
+        <h2>¿Qué es el Observatorio y cómo está organizado?</h2>
+      </div>
+      <p>
+        El <strong>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial</strong> integra autómatas celulares espaciales con cartografía real (coberturas Corine/GEE, relieve DEM, lluvia PPAM, concesiones RURH, predios de conservación y embalses) para responder una pregunta concreta: <em>¿cuál es el verdadero cuello de botella que limita la sostenibilidad de una cuenca y qué combinación de inversiones lo resuelve al menor costo?</em>
+      </p>
+
+      <div class="grid-4 avoid-break">
+        <div class="card">
+          <strong class="title">1. Laboratorio Conway</strong>
+          Introducción interactiva a sistemas complejos y reglas locales que generan patrones emergentes.
+        </div>
+        <div class="card">
+          <strong class="title">2. CuencaLab (MDE)</strong>
+          Laboratorio didáctico de dinámica de cuencas, erosión, escorrentía y morfometría básica.
+        </div>
+        <div class="card">
+          <strong class="title">3. Taller: 5 Retos</strong>
+          Ejercicios guiados para comprender límites de carga y dilemas socioambientales en aula o taller.
+        </div>
+        <div class="card hl">
+          <strong class="title">4. Seguridad Territorial Integral ★</strong>
+          <strong>Módulo principal de trabajo real.</strong> Conecta Supabase/PostGIS, embalses, carga pecuaria y Matriz POTER.
+        </div>
+      </div>
+
+      <div class="diagram avoid-break">
+        <svg viewBox="0 0 920 118" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8"/>
+            </marker>
+          </defs>
+          <rect x="8" y="16" width="162" height="82" rx="9" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="89" y="39" fill="#7dd3fc" font-size="11" font-weight="700" text-anchor="middle">PASO 1 · CONECTAR</text>
+          <text x="89" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Pegar llave Supabase</text>
+          <text x="89" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Listar 115 cuencas IDEAM</text>
+          <line x1="170" y1="57" x2="192" y2="57" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="194" y="16" width="162" height="82" rx="9" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+          <text x="275" y="39" fill="#6ee7b7" font-size="11" font-weight="700" text-anchor="middle">PASO 2 · CARGAR CUENCA</text>
+          <text x="275" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Rasters + Capas Reales</text>
+          <text x="275" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Embalses + Pecuario + RURH</text>
+          <line x1="356" y1="57" x2="378" y2="57" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="380" y="16" width="162" height="82" rx="9" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5"/>
+          <text x="461" y="39" fill="#fde68a" font-size="11" font-weight="700" text-anchor="middle">PASO 3 · LÍNEA BASE</text>
+          <text x="461" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Correr Tendencial (0)</text>
+          <text x="461" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Guardar E1 · Ver limitante</text>
+          <line x1="542" y1="57" x2="564" y2="57" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="566" y="16" width="162" height="82" rx="9" fill="#0f172a" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="647" y="39" fill="#ddd6fe" font-size="11" font-weight="700" text-anchor="middle">PASO 4 · MATRIZ POTER</text>
+          <text x="647" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Cargar o editar portafolio</text>
+          <text x="647" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Simular hasta 2050+ · CAPEX</text>
+          <line x1="728" y1="57" x2="750" y2="57" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="752" y="16" width="160" height="82" rx="9" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="832" y="39" fill="#7dd3fc" font-size="11" font-weight="700" text-anchor="middle">PASO 5 · DECIDIR / PDF</text>
+          <text x="832" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Comparador Multi-Escenario</text>
+          <text x="832" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Ficha Territorial + Gantt PDF</text>
+        </svg>
+        <div class="diagram-cap">Flujo recomendado de trabajo para auditar cualquier cuenca en 10 a 15 minutos.</div>
+      </div>
+    </section>
+
+    <section class="sec" id="s2">
+      <div class="sec-hdr">
+        <span class="sec-num">2</span>
+        <h2>Anatomía de la Cabina de Mando (Pestaña 4)</h2>
+      </div>
+      <p>
+        La interfaz de la pestaña <strong>4. Seguridad Territorial Integral</strong> está distribuida en cinco zonas sincronizadas en tiempo real. Al hacer clic en <span class="ui">📌 Cabina Fija</span>, los indicadores y el mapa permanecen siempre visibles mientras exploras controles en la columna derecha.
+      </p>
+
+      <div class="diagram avoid-break">
+        <svg viewBox="0 0 920 350" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="4" width="912" height="342" rx="10" fill="#070e1d" stroke="#1e293b" stroke-width="1.5"/>
+          <rect x="14" y="14" width="892" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+          <text x="26" y="34" fill="#7dd3fc" font-size="11" font-weight="700">A. BARRA DE ACCIONES:</text>
+          <text x="172" y="34" fill="#e2e8f0" font-size="10.5">📌 Cabina Fija · 💧 Embalses (x/29) · 📅 Matriz POTER · 💾 Guardar Esc. · 📊 Escenarios · Congelar A · CSV · JSON · ℹ️ Glosario · 📘 Manual</text>
+
+          <rect x="14" y="54" width="892" height="44" rx="6" fill="#0f172a" stroke="#10b981" stroke-width="1.2"/>
+          <text x="26" y="72" fill="#6ee7b7" font-size="11" font-weight="700">B. SEIS TARJETAS KPI EN VIVO:</text>
+          <text x="26" y="88" fill="#cbd5e1" font-size="10.2">[1] Tiempo &amp; Arquetipo  |  [2] Población &amp; DHS  |  [3] PTAP &amp; Acuífero  |  [4] ISTI · OD · PM2.5 · Bosque  |  [5] Factor Limitante (Liebig)  |  [6] 1er Límite Superado</text>
+
+          <rect x="14" y="106" width="355" height="228" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+          <text x="26" y="126" fill="#7dd3fc" font-size="11.5" font-weight="700">C. LIENZO ESPACIAL Y PERFIL</text>
+          <rect x="26" y="136" width="331" height="24" rx="4" fill="#1e293b"/>
+          <text x="36" y="152" fill="#e0f2fe" font-size="10">Controles: Iniciar · Paso +1 · Reiniciar · ↺ Valores Reales · Vel.</text>
+          <rect x="26" y="166" width="331" height="96" rx="4" fill="#082f49" stroke="#0284c7" stroke-dasharray="4 3"/>
+          <text x="191" y="208" fill="#bae6fd" font-size="12" font-weight="700" text-anchor="middle">MAPA INTERACTIVO DE LA CUENCA</text>
+          <text x="191" y="226" fill="#7dd3fc" font-size="10" text-anchor="middle">Coberturas · Embalses · Predios · Estaciones · Drenaje</text>
+          <rect x="26" y="268" width="331" height="32" rx="4" fill="#172554" stroke="#3b82f6"/>
+          <text x="191" y="288" fill="#93c5fd" font-size="10.2" text-anchor="middle">Perfil Longitudinal Multicapa (DEM + Acuífero + PPAM)</text>
+          <text x="26" y="320" fill="#94a3b8" font-size="9.6">Modos: Mapa Base | GEE | Acuífero | Relieve DEM | Lluvia | Holdridge</text>
+
+          <rect x="379" y="106" width="305" height="228" rx="6" fill="#0f172a" stroke="#a78bfa" stroke-width="1.2"/>
+          <text x="391" y="126" fill="#ddd6fe" font-size="11.5" font-weight="700">D. MONITOR MULTIVARIABLE</text>
+          <rect x="391" y="136" width="136" height="54" rx="4" fill="#111827" stroke="#334155"/>
+          <text x="459" y="160" fill="#7dd3fc" font-size="10" font-weight="700" text-anchor="middle">1. Agua (O/D)</text>
+          <text x="459" y="175" fill="#94a3b8" font-size="9" text-anchor="middle">PTAP vs. Acuífero</text>
+          <rect x="536" y="136" width="136" height="54" rx="4" fill="#111827" stroke="#334155"/>
+          <text x="604" y="160" fill="#7dd3fc" font-size="10" font-weight="700" text-anchor="middle">2. Población</text>
+          <text x="604" y="175" fill="#94a3b8" font-size="9" text-anchor="middle">Trayectoria vs. Pmax</text>
+          <rect x="391" y="196" width="136" height="54" rx="4" fill="#111827" stroke="#334155"/>
+          <text x="459" y="220" fill="#7dd3fc" font-size="10" font-weight="700" text-anchor="middle">3. Maíz / Fríjol</text>
+          <text x="459" y="235" fill="#94a3b8" font-size="9" text-anchor="middle">Seguridad alimentaria</text>
+          <rect x="536" y="196" width="136" height="54" rx="4" fill="#111827" stroke="#334155"/>
+          <text x="604" y="220" fill="#7dd3fc" font-size="10" font-weight="700" text-anchor="middle">4. ISTI · Bosque</text>
+          <text x="604" y="235" fill="#94a3b8" font-size="9" text-anchor="middle">Índice integral y cobertura</text>
+          <rect x="391" y="258" width="136" height="66" rx="4" fill="#111827" stroke="#0d9488"/>
+          <text x="459" y="286" fill="#5eead4" font-size="10" font-weight="700" text-anchor="middle">Pirámide Etaria</text>
+          <text x="459" y="302" fill="#94a3b8" font-size="9" text-anchor="middle">Estructura poblacional</text>
+          <rect x="536" y="258" width="136" height="66" rx="4" fill="#111827" stroke="#f59e0b"/>
+          <text x="604" y="286" fill="#fde68a" font-size="10" font-weight="700" text-anchor="middle">Barril de Liebig</text>
+          <text x="604" y="302" fill="#94a3b8" font-size="9" text-anchor="middle">12 duelas · cuello botella</text>
+
+          <rect x="694" y="106" width="212" height="228" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="1.2"/>
+          <text x="706" y="126" fill="#fde68a" font-size="11.5" font-weight="700">E. CABINA TERRITORIAL</text>
+          <text x="706" y="144" fill="#94a3b8" font-size="9.5">Subpestañas: Territ | Demo | Clima | Acuíf | Inf/Tec | Asamb</text>
+          <rect x="706" y="154" width="188" height="36" rx="4" fill="#1e293b"/>
+          <text x="800" y="176" fill="#e2e8f0" font-size="10" text-anchor="middle">Conexión IDEAM PostGIS</text>
+          <rect x="706" y="196" width="188" height="36" rx="4" fill="#1e293b"/>
+          <text x="800" y="218" fill="#e2e8f0" font-size="10" text-anchor="middle">Capas Reales + RURH + Pecuario</text>
+          <rect x="706" y="238" width="188" height="36" rx="4" fill="#082f49" stroke="#38bdf8"/>
+          <text x="800" y="260" fill="#7dd3fc" font-size="10" text-anchor="middle">💧 Embalses Estratégicos</text>
+          <rect x="706" y="280" width="188" height="44" rx="4" fill="#1e293b"/>
+          <text x="800" y="300" fill="#cbd5e1" font-size="9.8" text-anchor="middle">Motor Demográfico · Bitácora</text>
+          <text x="800" y="314" fill="#94a3b8" font-size="9.2" text-anchor="middle">Ficha Socio-Ecosistémica (ISSE)</text>
+        </svg>
+        <div class="diagram-cap">Esquema de las cinco zonas operativas de la pestaña 4 (Seguridad Territorial Integral).</div>
+      </div>
+
+      <h3>El principio del Barril de Liebig (4 pilares)</h3>
+      <p>
+        Al igual que un barril solo retiene agua hasta la altura de su duela más corta, la capacidad real de soporte de una cuenca no depende de su mejor indicador, sino de su <strong>duela más débil</strong>. El sistema evalúa 12 duelas agrupadas en 4 familias:
+      </p>
+      <div class="grid-4 avoid-break">
+        <div class="card emerald">
+          <strong class="title">Capacidad Natural</strong>
+          Río (Oxígeno Disuelto), Bosque activo, Acuífero y Alimentos.
+        </div>
+        <div class="card hl">
+          <strong class="title">Infraestructura</strong>
+          Cobertura/Capacidad PTAP, Cobertura PTAR, Relleno Sanitario y Aulas/Escuelas.
+        </div>
+        <div class="card violet">
+          <strong class="title">Tecnología</strong>
+          Eficiencia de remoción PTAR, Movilidad limpia / PM2.5 y energía/economía circular.
+        </div>
+        <div class="card amber">
+          <strong class="title">Gobernanza</strong>
+          Blindaje de predios PSA, cumplimiento de áreas protegidas y control de presión.
+        </div>
+      </div>
+    </section>
+
+    <section class="sec page-break" id="s3">
+      <div class="sec-hdr">
+        <span class="sec-num">3</span>
+        <h2>Arranque rápido en 5 minutos (Cuenca Real IDEAM)</h2>
+      </div>
+      <p>
+        Al abrir el Observatorio por primera vez verás la plantilla pedagógica <em>Cuenca Cortiocho (50 km²)</em>. Para trabajar con una cuenca real de Antioquia o Colombia sigue estos cinco pasos:
+      </p>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-n">1</div>
+          <div>
+            <strong>Conectar a Supabase PostGIS (una sola vez por navegador):</strong> En la columna derecha (<span class="ui">Cabina Territorial → Territ.</span>), baja a la caja <em>Cuencas Reales IDEAM (Supabase PostGIS)</em>, pega tu clave <em>anon / publishable</em> y pulsa <span class="ui">Conectar</span>. La llave queda guardada localmente en tu navegador (política RLS de solo lectura) y en futuras visitas se conectará sola.
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">2</div>
+          <div>
+            <strong>Buscar y elegir la cuenca:</strong> En <em>Nivel IDEAM</em> selecciona <strong>NSS1 (115)</strong> y escribe parte del nombre o código en <em>Filtrar nombre / cód.</em> (por ejemplo: <code>Aburrá</code>, <code>Grande</code>, <code>Nare</code> o <code>Cocorná</code>). Elígela en el desplegable <em>Cuenca disponible</em>.
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">3</div>
+          <div>
+            <strong>Verificar rasters reales y cargar:</strong> Deja marcada la casilla <strong>☑ Rasters reales (Cob+DEM+PPAM)</strong> con la fuente <em>Cob25m Corine 1–13</em> y pulsa <span class="ui green">Cargar cuenca real</span>. En 2–4 segundos el sistema recalibra área, elevación, lluvia, población DANE, carga pecuaria y embalses reales.
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">4</div>
+          <div>
+            <strong>Leer el diagnóstico del Año 0 (2026):</strong> Revisa la barra de 6 KPIs. Ahí verás de inmediato el arquetipo detectado (<em>Metropolitano</em>, <em>Mixto Rururbano</em> o <em>Rural</em>), la población base, cobertura PTAP, <code>ISTI</code>, <code>OD</code> del río y el <strong>Factor Limitante</strong> inicial.
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-n">5</div>
+          <div>
+            <strong>Simular en el tiempo:</strong> Ajusta la velocidad (<span class="ui">Vel. 6/s → 30/s</span> si quieres correr rápido a 25 años) y pulsa <span class="ui">Iniciar</span>. Usa <span class="ui">Paso +1</span> para avanzar mes a mes o <span class="ui amber">↺ Valores Reales</span> cuando quieras regresar limpio al Año 0 de la cuenca activa.
+          </div>
+        </div>
+      </div>
+
+      <div class="callout warn avoid-break">
+        <strong>Nota sobre ventanas de Incógnito:</strong> En modo Incógnito el navegador inicia con memoria local vacía; por eso te pedirá pegar nuevamente la clave de Supabase y no verás los escenarios que hayas guardado en tu sesión normal.
+      </div>
+    </section>
+
+    <section class="sec" id="s4">
+      <div class="sec-hdr">
+        <span class="sec-num">4</span>
+        <h2>Mapa Interactivo, Capas Reales y Red Nacional de Embalses</h2>
+      </div>
+
+      <h3>Modos de visualización y perfil longitudinal</h3>
+      <table class="tbl avoid-break">
+        <thead>
+          <tr><th>Botón de Vista</th><th>Qué muestra en el lienzo</th><th>Uso práctico recomendado</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="ui">Mapa Base (18 capas)</span></td><td>Coberturas reales, área urbana, bosques, drenaje, bocatomas, predios y embalses.</td><td>Vista principal durante la simulación y lectura del territorio.</td></tr>
+          <tr><td><span class="ui">Coberturas (GEE)</span></td><td>Desglose nativo de coberturas satelitales (Dynamic World / Corine).</td><td>Auditar mosaico de pastos, bosques, cultivos y huella urbana.</td></tr>
+          <tr><td><span class="ui">Acuífero + Pozos</span></td><td>Zona saturada hidrogeológica, recarga y conos de abatimiento por bombeo.</td><td>Evaluar presión sobre agua subterránea y vulnerabilidad en estiaje.</td></tr>
+          <tr><td><span class="ui">Relieve (DEM)</span></td><td>Hipsometría real (msnm) desde cabeceras hasta desembocadura.</td><td>Entender gradiente altitudinal, pisos térmicos y ubicación de embalses.</td></tr>
+          <tr><td><span class="ui">Lluvia (PPAM)</span></td><td>Gradiente espacial de precipitación media anual (mm/año) y anomalía ENSO.</td><td>Identificar zonas productoras de agua y sectores secos en El Niño.</td></tr>
+          <tr><td><span class="ui">Zonas Holdridge</span></td><td>Zonas de vida ecológicas derivadas de biotemperatura y lluvia real.</td><td>Definir pertinencia ecológica de restauración y coberturas.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="grid-2 avoid-break">
+        <div class="card hl">
+          <strong class="title">Perfil Longitudinal Multicapa</strong>
+          Debajo del mapa se traza automáticamente el perfil altitudinal. Pulsa <span class="ui amber">Trazar Perfil</span> y arrastra sobre el mapa para dibujar cualquier transecto libre; puedes prender/apagar <strong>DEM</strong>, <strong>Acuíf.</strong> y <strong>PPAM</strong> y descargar los datos con <span class="ui">Perfil CSV</span>.
+        </div>
+        <div class="card emerald">
+          <strong class="title">Capas Temáticas Extendidas y Pecuario</strong>
+          En la columna derecha puedes activar <strong>Predios de conservación</strong>, <strong>Estaciones de lluvia</strong> (haz clic en un triángulo para ver su serie histórica), <strong>Concesiones RURH</strong>, <strong>Balance Hídrico / IUA</strong> y la <strong>Carga Pecuaria DBO₅</strong> (bovinos, porcinos y aves).
+        </div>
+      </div>
+
+      <h3>Red Estratégica de Embalses de Colombia (<span class="ui">💧 Embalses</span>)</h3>
+      <p>
+        El Observatorio integra la capa vectorial oficial de embalses de Colombia (<strong>IDEAM DHIME / IGAC</strong>) cruzada con la tabla maestra técnica de volúmenes, cotas de operación y caudales.
+      </p>
+      <div class="grid-2 avoid-break">
+        <div class="card hl">
+          <strong class="title">Acoplamiento automático al motor</strong>
+          Al cargar una cuenca que contiene embalses (por ejemplo, <em>Riogrande II · 137 Mm³</em> en R. Grande - Chico, o <em>Piedras Blancas · 0,95 Mm³</em> en Río Aburrá), el sistema dibuja el polígono oficial en cian y acopla automáticamente su <strong>Volumen Útil real</strong> para regular estiajes. Los embalses cercanos fuera de la cuenca aparecen como referencia regional (<code>[reg.]</code>).
+        </div>
+        <div class="card">
+          <strong class="title">Visor Nacional y Ficha PDF</strong>
+          Haz clic en <span class="ui">💧 Embalses</span> en la barra superior (o en <em>Red Colombia</em> en la tarjeta lateral) para abrir el inventario completo (29 embalses · 26 polígonos · 3.024 Mm³ útiles con ficha técnica), filtrar por cuenca activa, buscar por nombre/departamento y exportar la <strong>Ficha Embalses PDF</strong>.
+        </div>
+      </div>
+    </section>
+
+    <section class="sec page-break" id="s5">
+      <div class="sec-hdr">
+        <span class="sec-num">5</span>
+        <h2>Simulación Prospectiva con la Matriz POTER</h2>
+      </div>
+      <p>
+        El botón <span class="ui amber">📅 Matriz POTER</span> abre el planificador prospectivo donde las decisiones de inversión no ocurren de golpe en el Año 0, sino <strong>programadas mes a mes</strong> con rampas de maduración realistas (12 a 60 meses), costos estimados (CAPEX en millones de USD) y visualización en diagrama de Gantt.
+      </p>
+
+      <h3>Las 6 familias de intervenciones disponibles</h3>
+      <div class="grid-3 avoid-break">
+        <div class="card hl">
+          <strong class="title">1. Agua y Saneamiento</strong>
+          Capacidad PTAP (%), Eficiencia PTAP/ANC, Cobertura PTAR, Remoción PTAR, PTAR Terciario (100%), Dotación y Trasvase (+m³/s).
+        </div>
+        <div class="card amber">
+          <strong class="title">2. Pecuario y Rural</strong>
+          Biodigestores / manejo de excretas (%) y Tecnificación / Sistemas Silvopastoriles (%).
+        </div>
+        <div class="card emerald">
+          <strong class="title">3. Conservación y SbN</strong>
+          Restauración riparia (+ha sobre celdas reales), Resistencia PSA en predios (%) y Recarga/Infiltración SbN (%).
+        </div>
+        <div class="card violet">
+          <strong class="title">4. Urbano y Movilidad</strong>
+          Movilidad limpia / PM2.5 (%) y Equipamientos / aulas educativas.
+        </div>
+        <div class="card">
+          <strong class="title">5. Energía y Residuos</strong>
+          Compostaje / Economía circular RS (%) y Nuevo Vaso de Relleno Sanitario (+% capacidad, instantáneo).
+        </div>
+        <div class="card" style="border-left:4px solid var(--rose);">
+          <strong class="title">6. Clima (Stress-Test)</strong>
+          Pulsos severos de El Niño (meses), calentamiento regional (+°C) y déficit estructural de lluvia (%).
+        </div>
+      </div>
+
+      <h3>Portafolios preconfigurados: ¿cuál elegir?</h3>
+      <table class="tbl avoid-break">
+        <thead>
+          <tr><th>Portafolio base</th><th>Hitos / CAPEX</th><th>Cuándo usarlo</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>0. Tendencial (Sin intervenciones)</strong></td>
+            <td>0 hitos · $0M</td>
+            <td><strong>Siempre primero.</strong> Sirve como línea base (<code>E1</code>) para descubrir qué colapsa si el territorio sigue igual.</td>
+          </tr>
+          <tr>
+            <td><strong>1. Pacto Territorial por la Seguridad Hídrica</strong></td>
+            <td>16 hitos · ~$824M</td>
+            <td><strong>Cuencas metropolitanas densas</strong> (ej. Río Aburrá): incluye trasvase (+12 m³/s), PTAR Terciario, 3 vasos RS y aulas.</td>
+          </tr>
+          <tr>
+            <td><strong>2. Stress-Test El Niño Recurrente</strong></td>
+            <td>4 eventos · $0M</td>
+            <td><strong>Prueba de vulnerabilidad climática:</strong> somete la cuenca sin medidas a dos eventos El Niño severos (2029 y 2037) y +1,5 °C.</td>
+          </tr>
+          <tr>
+            <td><strong>3. Pacto Hídrico + Stress-Test Climático</strong></td>
+            <td>Combinado</td>
+            <td><strong>Prueba de resiliencia:</strong> verifica si las inversiones del pacto resisten choques climáticos extremos sin colapso.</td>
+          </tr>
+          <tr>
+            <td><strong>4. Cuenca Abastecedora / Rural (SbN + Pecuario + Saneamiento) ★</strong></td>
+            <td>14 hitos · $194M</td>
+            <td><strong>Cuencas abastecedoras y mixtas/rurales</strong> (ej. R. Grande - Chico, Río Nare, Cocorná): prioriza Capacidad PTAP, biodigestores (90%), PTAR rural, PSA y restauración riparia sin obras metropolitanas innecesarias.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout good avoid-break">
+        <strong>Cómo personalizar tu propio portafolio:</strong> Tras cargar un portafolio base, puedes <strong>activar o desactivar filas</strong> con su casilla <code>☑</code>, eliminar filas con <code>✕</code>, o agregar tus propios hitos con el formulario inferior y el botón <span class="ui green">+ Añadir</span>. Usa <span class="ui">Exportar JSON</span> para guardar tu matriz y <span class="ui">Cronograma PDF</span> para imprimir la tabla de inversiones.
+      </div>
+    </section>
+
+    <section class="sec" id="s6">
+      <div class="sec-hdr">
+        <span class="sec-num">6</span>
+        <h2>Comparador Multi-Escenario, Congelar A y Reportes PDF</h2>
+      </div>
+      <p>
+        La fuerza del Observatorio está en comparar trayectorias alternativas de la misma cuenca al mismo año horizonte (por ejemplo, <strong>Año 26 · 2052</strong>):
+      </p>
+
+      <div class="grid-3 avoid-break">
+        <div class="card hl">
+          <strong class="title">💾 Guardar Esc. y 📊 Escenarios</strong>
+          Al finalizar cada corrida, pulsa <span class="ui">💾 Guardar Esc.</span> y ponle un nombre claro (ej. <em>Tendencial 2052</em>, <em>Stress Niño 2052</em>, <em>Portafolio 4 2052</em>). El comparador calcula automáticamente los deltas (<code>Δ</code>) frente al primer escenario guardado y muestra hitos y CAPEX POTER.
+        </div>
+        <div class="card amber">
+          <strong class="title">Congelar A (curva fantasma)</strong>
+          Antes de probar medidas, corre el tendencial y pulsa <span class="ui amber">Congelar A</span>. En tu siguiente simulación aparecerá la línea punteada del escenario congelado sobre las 4 gráficas para ver visualmente la brecha ganada.
+        </div>
+        <div class="card emerald">
+          <strong class="title">4 Reportes Ejecutivos Imprimibles</strong>
+          1) <strong>Ficha Territorial HTML/PDF</strong> (en el panel de Servicios Ecosistémicos <code>ISSE</code>): crónica viva, mapa, curvas y balance pecuario.<br/>
+          2) <strong>Comparador PDF</strong>.<br/>
+          3) <strong>Cronograma POTER PDF</strong>.<br/>
+          4) <strong>Ficha Embalses PDF</strong>.
+        </div>
+      </div>
+
+      <div class="callout avoid-break">
+        <strong>Ejemplo real de decisión (Cuenca R. Grande - Chico · 2052):</strong> En la auditoría de validación, el <em>Portafolio 4 Abastecedor</em> logró <strong>ISTI 77 (+19 pts)</strong>, <strong>ISSE 89 (+4 pts)</strong>, <strong>OD 8,0 mg/L</strong> y sostuvo <strong>71.600 habitantes</strong> con solo <strong>$194M USD</strong> de CAPEX —un tercio de la inversión de un portafolio metropolitano ($576M USD)— demostrando el valor de calibrar cada intervención al arquetipo real de la cuenca.
+      </div>
+    </section>
+
+    <section class="sec page-break" id="s7">
+      <div class="sec-hdr">
+        <span class="sec-num">7</span>
+        <h2>Guía rápida de interpretación y semáforo de decisión</h2>
+      </div>
+      <table class="tbl avoid-break">
+        <thead>
+          <tr><th>Indicador</th><th>Significado</th><th><span class="pill p-ok">Sostenible</span></th><th><span class="pill p-warn">Alerta</span></th><th><span class="pill p-crit">Crítico</span></th><th>Palanca principal en POTER</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>ISTI (0–100)</strong></td>
+            <td>Índice de Seguridad Territorial Integral (balance entre los 4 pilares).</td>
+            <td>≥ 70</td>
+            <td>45 – 69</td>
+            <td>&lt; 45</td>
+            <td>Atacar la duela más corta que señala el Barril de Liebig.</td>
+          </tr>
+          <tr>
+            <td><strong>ISSE (0–100)</strong></td>
+            <td>Índice de Servicios Socio-Ecosistémicos (regulación, purificación, carbono, hábitat).</td>
+            <td>≥ 75</td>
+            <td>50 – 74</td>
+            <td>&lt; 50</td>
+            <td>PSA, Restauración riparia, Biodigestores y PTAR.</td>
+          </tr>
+          <tr>
+            <td><strong>OD Río (mg/L)</strong></td>
+            <td>Oxígeno Disuelto: salud ecológica y capacidad de asimilación del cauce.</td>
+            <td>≥ 5,0 mg/L</td>
+            <td>2,5 – 4,9</td>
+            <td>&lt; 2,5 mg/L</td>
+            <td>Cobertura/Remoción PTAR + Biodigestores pecuarios.</td>
+          </tr>
+          <tr>
+            <td><strong>IUA Real (%)</strong></td>
+            <td>Índice de Uso del Agua (demanda RURH + dom. + pecuaria / oferta disponible).</td>
+            <td>&lt; 20%</td>
+            <td>20% – 40%</td>
+            <td>&gt; 40%</td>
+            <td>Eficiencia PTAP/ANC, Dotación eficiente y Trasvase (si es metrópoli).</td>
+          </tr>
+          <tr>
+            <td><strong>PM2.5 (µg/m³)</strong></td>
+            <td>Calidad del aire urbano-regional (material particulado fino).</td>
+            <td>≤ 15</td>
+            <td>16 – 25</td>
+            <td>&gt; 25</td>
+            <td>Movilidad limpia / PM2.5 (%) y conservación de bosque.</td>
+          </tr>
+          <tr>
+            <td><strong>PTAP (%)</strong></td>
+            <td>Cobertura efectiva de agua potable sobre la demanda total.</td>
+            <td>≥ 90%</td>
+            <td>70% – 89%</td>
+            <td>&lt; 70%</td>
+            <td>Capacidad PTAP (%) + Eficiencia PTAP / ANC.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="sec" id="s8">
+      <div class="sec-hdr">
+        <span class="sec-num">8</span>
+        <h2>Preguntas frecuentes y trucos prácticos</h2>
+      </div>
+      <div class="faq-item">
+        <strong>1. Cambié de cuenca, pero el botón de Matriz POTER sigue con intervenciones de la cuenca anterior.</strong>
+        La Matriz POTER conserva tu programación activa hasta que elijas otra. Antes de simular una nueva cuenca, abre <span class="ui amber">📅 Matriz POTER</span>, selecciona el portafolio adecuado (<em>0. Tendencial</em> o <em>4. Cuenca Abastecedora</em>) y pulsa <span class="ui green">Cargar Portafolio</span>.
+      </div>
+      <div class="faq-item">
+        <strong>2. ¿Cuál es la diferencia entre «Reiniciar» y «↺ Valores Reales»?</strong>
+        <span class="ui">Reiniciar</span> vuelve el reloj al Año 0 conservando cualquier slider manual que hayas movido. <span class="ui amber">↺ Valores Reales</span> restaura todos los parámetros calibrados de la cuenca real cargada desde Supabase (población, PTAP, PTAR, biodigestores y embalses).
+      </div>
+      <div class="faq-item">
+        <strong>3. ¿Cómo muestro u oculto los halos punteados de expansión urbana en el mapa?</strong>
+        Vienen apagados por defecto para mantener limpia la cartografía. Si deseas analizar vectores de crecimiento desde cabeceras y centros poblados, activa la casilla <em>Halos semillas urbanas</em> dentro de la tarjeta <em>Motor Demográfico Real</em> en la columna derecha.
+      </div>
+      <div class="faq-item">
+        <strong>4. ¿Por qué cayó la población al simular una cuenca que tiene mucha agua (IUA bajo)?</strong>
+        Revisa la tarjeta <em>1er Límite Superado</em>. Aunque el río tenga caudal abundante, si la <strong>Capacidad PTAP</strong> inicial está por debajo del umbral (ej. 51%), el <em>Freno Liebig</em> restringe la población sostenida hasta que programas ampliación de PTAP en la Matriz POTER.
+      </div>
+      <div class="faq-item">
+        <strong>5. ¿Cómo comparto un análisis completo con un equipo directivo o consejo de cuenca?</strong>
+        Guarda 3 o 4 escenarios comparables (<em>Tendencial</em>, <em>Stress Climático</em> y <em>Portafolio Intervenido</em>), exporta la <strong>Ficha Comparativa PDF</strong> desde <span class="ui">📊 Escenarios</span>, el <strong>Cronograma POTER PDF</strong> y la <strong>Ficha de Diagnóstico Socio-Ecosistémico</strong>. Los tres documentos están formateados para impresión directa sin bordes ni menús.
+      </div>
+    </section>
+  </div>
+
+  <footer class="doc-ft">
+    <span><strong>Observatorio de Inteligencia HidroTerritorial (v6.5)</strong> · Compatible SIHCLI-POTER · Corporación CuencaVerde</span>
+    <span>Documento autocontenido · Listo para consulta en línea o impresión PDF</span>
+  </footer>
+</main>
+
+</body>
+</html>
