@@ -1,24 +1,26 @@
-$embalsesCode = @'
 /* ============================================================================
-   OBSERVATORIO DE INTELIGENCIA HIDROTERRITORIAL v6.4
+   OBSERVATORIO DE INTELIGENCIA HIDROTERRITORIAL v6.4.1
    Módulo: sti_embalses.js
-   Integración de Capa Espacial + Tabla Maestra de Embalses (Antioquia / Nacional)
-   Fuentes Supabase Storage:
-   - GeoJSON: geojson/Embalses_optimizado.geojson
-   - CSV:     sihcli_maestros/Area_Volumen_Embalses_Antioquia.csv
+   Capa Nacional de Embalses de Colombia (IDEAM/IGAC/UPIT) + Tabla Técnica CSV
    ============================================================================ */
 (() => {
-  const GEO_URL = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/geojson/Embalses_optimizado.geojson';
-  const CSV_URL = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/sihcli_maestros/Area_Volumen_Embalses_Antioquia.csv';
+  const LOCAL_GEO_URL = 'Embalses_Colombia_optimizado.geojson';
+  const SUPA_GEO_URL  = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/geojson/Embalses_optimizado.geojson';
+  const IDEAM_FS_URL  = 'https://dhime.ideam.gov.co/server/rest/services/OSPA/Embalses/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson';
+  const UPIT_FS_URL   = 'https://gis.upit.gov.co/wa_server/rest/services/E_Hidrocarburos/Energia_Electrica/FeatureServer/18/query?where=1%3D1&outFields=*&outSR=4326&f=geojson';
+  const CSV_URL       = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/sihcli_maestros/Area_Volumen_Embalses_Antioquia.csv';
 
   let loaded = false;
   let loadError = null;
+  let geoSourceLabel = 'Cargando...';
   let showLayer = true;
   let coupleEngine = true;
   let reservoirs = [];
   let geoFeatures = [];
   let lastBasinMatch = { basinName: '', inside: [], nearby: [], volUtilMm3: 0, volMaxMm3: 0, areaHa: 0, qMedM3s: 0 };
   let modalEl = null;
+  let modalFilter = 'all';
+  let modalQuery = '';
 
   function normName(str) {
     return String(str || '')
@@ -37,7 +39,7 @@ $embalsesCode = @'
 
   function cleanText(v) {
     const s = String(v == null ? '' : v).trim();
-    return /^nan$/i.test(s) ? '' : s;
+    return /^(nan|null|none|undefined)$/i.test(s) ? '' : s;
   }
 
   function parseDelimitedCSV(text, delim) {
@@ -67,7 +69,7 @@ $embalsesCode = @'
     return rows;
   }
 
-  function geomCentroidAndBBox(geom) {
+  function geomMeta(geom) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     let sumX = 0, sumY = 0, cnt = 0;
     const visit = arr => {
@@ -91,6 +93,15 @@ $embalsesCode = @'
     };
   }
 
+  function pickPropName(p, fallback) {
+    if (!p) return fallback;
+    for (const k of ['NOM_EMBALS', 'NOMBRE_GEOGRAFICO', 'NOMBRE', 'Nombre', 'nombre_geografico', 'nombre', 'EMBALSE', 'Embalse', 'NAME', 'name']) {
+      const v = cleanText(p[k]);
+      if (v) return v;
+    }
+    return fallback;
+  }
+
   function findColIdx(headers, patterns) {
     const normH = headers.map(h => normName(h));
     for (const pat of patterns) {
@@ -100,33 +111,81 @@ $embalsesCode = @'
     return -1;
   }
 
-  function matchGeoFeature(csvName, features) {
+  function matchFeatureForCsvRow(csvName, lat, lon, features, usedSet) {
     const nCsv = normName(csvName);
-    if (!nCsv) return null;
+    const tokens = nCsv.split(' ').filter(t => t.length >= 4);
+
     for (const f of features) {
-      const p = f.properties || {};
-      const gName = normName(p.NOM_EMBALS || p.NOMBRE || p.Embalse || p.name || '');
+      if (usedSet.has(f)) continue;
+      const gName = normName(pickPropName(f.properties, ''));
       if (!gName) continue;
-      if (gName === nCsv || nCsv.includes(gName) || gName.includes(nCsv)) return f;
+      if (gName === nCsv || nCsv.includes(gName) || gName.includes(nCsv) ||
+          (tokens.length && tokens.some(t => gName.includes(t)))) {
+        return f;
+      }
+    }
+    if (Number.isFinite(lat) && Number.isFinite(lon) && lat !== 0 && lon !== 0) {
+      let best = null, bestD = 0.06;
+      for (const f of features) {
+        if (usedSet.has(f) || !f._meta) continue;
+        const d = Math.hypot(f._meta.lon - lon, f._meta.lat - lat);
+        if (d < bestD) { bestD = d; best = f; }
+      }
+      if (best) return best;
     }
     return null;
   }
 
+  async function fetchGeoFromUrl(url, timeoutMs = 12000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) return null;
+      const gj = await res.json();
+      if (gj && Array.isArray(gj.features) && gj.features.length) return gj.features;
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function loadNationalGeometries() {
+    let feats = await fetchGeoFromUrl(LOCAL_GEO_URL, 10000);
+    if (feats && feats.length >= 5) {
+      geoSourceLabel = 'Capa Nacional (IDEAM/IGAC local)';
+      return feats;
+    }
+    const supaFeats = await fetchGeoFromUrl(SUPA_GEO_URL, 12000);
+    if (supaFeats && supaFeats.length >= 5) {
+      geoSourceLabel = 'Capa Nacional (Supabase GeoJSON)';
+      return supaFeats;
+    }
+    const liveIdeam = await fetchGeoFromUrl(IDEAM_FS_URL, 15000);
+    if (liveIdeam && liveIdeam.length) {
+      geoSourceLabel = 'IDEAM DHIME FeatureServer (en vivo)';
+      return supaFeats ? [...liveIdeam, ...supaFeats] : liveIdeam;
+    }
+    const liveUpit = await fetchGeoFromUrl(UPIT_FS_URL, 15000);
+    if (liveUpit && liveUpit.length) {
+      geoSourceLabel = 'UPIT MinEnergía FeatureServer (en vivo)';
+      return supaFeats ? [...liveUpit, ...supaFeats] : liveUpit;
+    }
+    geoSourceLabel = supaFeats ? 'Supabase base + CSV Antioquia' : 'Tabla CSV Antioquia';
+    return supaFeats || [];
+  }
+
   async function loadAllData() {
     try {
-      const [csvRes, geoRes] = await Promise.all([
+      const [csvRes, rawFeats] = await Promise.all([
         fetch(CSV_URL).catch(() => null),
-        fetch(GEO_URL).catch(() => null)
+        loadNationalGeometries()
       ]);
 
-      let feats = [];
-      if (geoRes && geoRes.ok) {
-        const gj = await geoRes.json();
-        if (gj && Array.isArray(gj.features)) {
-          feats = gj.features.filter(f => f && f.geometry);
-          feats.forEach(f => { f._meta = geomCentroidAndBBox(f.geometry); });
-        }
-      }
+      const feats = (rawFeats || []).filter(f => f && f.geometry);
+      feats.forEach(f => { f._meta = geomMeta(f.geometry); });
       geoFeatures = feats;
 
       const list = [];
@@ -143,19 +202,14 @@ $embalsesCode = @'
           const iLat   = findColIdx(hdr, [/latitud/, /^lat$/]);
           const iLon   = findColIdx(hdr, [/longitud/, /^lon$/]);
           const iArea  = findColIdx(hdr, [/area max/]);
-          const iVarA  = findColIdx(hdr, [/variacion espejo/]);
           const iVMax  = findColIdx(hdr, [/volumen max/]);
           const iVUtil = findColIdx(hdr, [/volumen util/]);
           const iCMin  = findColIdx(hdr, [/nivel min/, /regla segura/]);
           const iCMax  = findColIdx(hdr, [/cota max/, /altura promedio/]);
           const iPMax  = findColIdx(hdr, [/profundidad max/]);
-          const iPMin  = findColIdx(hdr, [/profundidad min/]);
           const iPMed  = findColIdx(hdr, [/profundidad med/]);
-          const iCCap  = findColIdx(hdr, [/cota de captacion/, /altura cota/]);
-          const iLCap  = findColIdx(hdr, [/lugar de captacion/]);
           const iNota  = findColIdx(hdr, [/notas estado/]);
           const iQMed  = findColIdx(hdr, [/caudal medio/]);
-          const iQMax  = findColIdx(hdr, [/caudal max/]);
           const iQMin  = findColIdx(hdr, [/caudal min/]);
           const iTec   = findColIdx(hdr, [/notas tecnicas/, /afluentes/]);
 
@@ -163,83 +217,85 @@ $embalsesCode = @'
             const cols = rows[r];
             const nombre = cleanText(cols[iNom >= 0 ? iNom : 0]);
             if (!nombre) continue;
-            const feat = matchGeoFeature(nombre, feats);
-            if (feat) usedFeats.add(feat);
-
             const latCsv = parseNum(cols[iLat]);
             const lonCsv = parseNum(cols[iLon]);
-            const lat = latCsv || (feat && feat._meta ? feat._meta.lat : 0);
-            const lon = lonCsv || (feat && feat._meta ? feat._meta.lon : 0);
-            const areaHa = parseNum(cols[iArea]) || (feat && feat.properties && feat.properties.Shape_Area ? Number(feat.properties.Shape_Area) / 10000 : 0);
+            const feat = matchFeatureForCsvRow(nombre, latCsv, lonCsv, feats, usedFeats);
+            if (feat) usedFeats.add(feat);
+
+            const lat = (feat && feat._meta && feat._meta.lat) ? feat._meta.lat : latCsv;
+            const lon = (feat && feat._meta && feat._meta.lon) ? feat._meta.lon : lonCsv;
+            const props = (feat && feat.properties) || {};
+            const areaHa = parseNum(cols[iArea]) || parseNum(props.AREA_HA) || (props.Shape_Area ? Number(props.Shape_Area) / 10000 : 0);
 
             list.push({
-              id: normName(nombre),
+              id: normName(nombre) + '_' + r,
               nombre,
+              depto: cleanText(props.DEPARTAMENTO || props.DEPTO || (normName(nombre).includes('chingaza') ? 'Cundinamarca / Meta' : 'Antioquia')),
               lat,
               lon,
               areaHa,
-              varEspejoHa: parseNum(cols[iVarA]),
               volMaxMm3: parseNum(cols[iVMax]),
               volUtilMm3: parseNum(cols[iVUtil]),
               cotaMinM: parseNum(cols[iCMin]),
               cotaMaxM: parseNum(cols[iCMax]),
               profMaxM: parseNum(cols[iPMax]),
-              profMinM: parseNum(cols[iPMin]),
               profMedM: parseNum(cols[iPMed]),
-              cotaCap: cleanText(cols[iCCap]),
-              lugarCap: cleanText(cols[iLCap]),
               notasEstado: cleanText(cols[iNota]),
               qMedM3s: parseNum(cols[iQMed]),
-              qMaxM3s: parseNum(cols[iQMax]),
               qMinM3s: parseNum(cols[iQMin]),
               notasTec: cleanText(cols[iTec]),
+              hasTechData: true,
               geometry: feat ? feat.geometry : null,
-              hasPolygon: Boolean(feat),
-              bbox: feat && feat._meta ? feat._meta.bbox : [lon, lat, lon, lat]
+              hasPolygon: Boolean(feat && feat.geometry && feat.geometry.type !== 'Point'),
+              bbox: feat && feat._meta ? feat._meta.bbox : [lon, lat, lon, lat],
+              fuente: cleanText(props.FUENTE) || 'CSV+GIS'
             });
           }
         }
       }
 
+      let extraIdx = 0;
       for (const f of feats) {
         if (usedFeats.has(f)) continue;
+        extraIdx++;
         const p = f.properties || {};
-        const nombre = cleanText(p.NOM_EMBALS || p.NOMBRE || `Embalse #${p.OBJECTID || list.length + 1}`);
+        const nombre = pickPropName(p, `Embalse Colombia #${p.OBJECTID || extraIdx}`);
+        const areaHa = parseNum(p.AREA_HA) || (p.Shape_Area ? Number(p.Shape_Area) / 10000 : 0);
         list.push({
-          id: normName(nombre),
+          id: 'gis_' + extraIdx + '_' + normName(nombre),
           nombre,
+          depto: cleanText(p.DEPARTAMENTO || p.DEPTO || p.NOM_DEPTO || 'Colombia'),
           lat: f._meta.lat,
           lon: f._meta.lon,
-          areaHa: p.Shape_Area ? Number(p.Shape_Area) / 10000 : 0,
-          varEspejoHa: 0,
-          volMaxMm3: 0,
-          volUtilMm3: 0,
+          areaHa,
+          volMaxMm3: parseNum(p.VOL_MAX || p.VOLUMEN_MAX || 0),
+          volUtilMm3: parseNum(p.VOL_UTIL || p.VOLUMEN_UTIL || 0),
           cotaMinM: 0,
           cotaMaxM: 0,
           profMaxM: 0,
-          profMinM: 0,
           profMedM: 0,
-          cotaCap: '',
-          lugarCap: '',
-          notasEstado: 'Polígono espacial (sin fila en CSV)',
+          notasEstado: cleanText(p.OBSERVACION || p.USO || p.TIPO || ''),
           qMedM3s: 0,
-          qMaxM3s: 0,
           qMinM3s: 0,
-          notasTec: '',
+          notasTec: cleanText(p.FUENTE ? `Fuente GIS: ${p.FUENTE}` : 'Capa Nacional IDEAM/IGAC'),
+          hasTechData: false,
           geometry: f.geometry,
-          hasPolygon: true,
-          bbox: f._meta.bbox
+          hasPolygon: Boolean(f.geometry && f.geometry.type !== 'Point'),
+          bbox: f._meta.bbox,
+          fuente: cleanText(p.FUENTE) || 'IDEAM/IGAC'
         });
       }
 
       reservoirs = list;
       loaded = true;
       loadError = null;
-      console.info(`[v6.4 Embalses] Cargados: ${reservoirs.length} embalses (${feats.length} polígonos GeoJSON).`);
+      console.info(`[v6.4.1 Embalses] Cargados ${reservoirs.length} embalses de Colombia (${feats.length} entidades GIS · ${geoSourceLabel}).`);
       updatePanelUI();
+      updateTopButton();
+      if (window.App && window.App.render) window.App.render();
     } catch (err) {
       loadError = err.message || 'Error cargando embalses';
-      console.warn('[v6.4 Embalses]', err);
+      console.warn('[v6.4.1 Embalses]', err);
       updatePanelUI();
     }
   }
@@ -277,19 +333,21 @@ $embalsesCode = @'
     if (!vp || !reservoirs.length) {
       lastBasinMatch = { basinName, inside: [], nearby: [], volUtilMm3: 0, volMaxMm3: 0, areaHa: 0, qMedM3s: 0 };
       updatePanelUI();
+      updateTopButton();
       return lastBasinMatch;
     }
 
     const inside = [];
     const nearby = [];
-    const padX = vp.spanX * 0.08;
-    const padY = vp.spanY * 0.08;
+    const padX = vp.spanX * 0.10;
+    const padY = vp.spanY * 0.10;
 
     for (const res of reservoirs) {
       if (!Number.isFinite(res.lon) || !Number.isFinite(res.lat)) continue;
-      const inVp = (res.lon >= vp.minX - padX && res.lon <= vp.maxX + padX &&
-                    res.lat >= vp.minY - padY && res.lat <= vp.maxY + padY);
-      if (!inVp) continue;
+      const inPad = (res.lon >= vp.minX - padX && res.lon <= vp.maxX + padX &&
+                     res.lat >= vp.minY - padY && res.lat <= vp.maxY + padY);
+      const bbIn = res.bbox && !(res.bbox[2] < vp.minX - padX || res.bbox[0] > vp.maxX + padX || res.bbox[3] < vp.minY - padY || res.bbox[1] > vp.maxY + padY);
+      if (!inPad && !bbIn) continue;
 
       const c = Math.max(0, Math.min((cols || 200) - 1, Math.floor(((res.lon - vp.minX) / vp.spanX) * (cols || 200))));
       const r = Math.max(0, Math.min((rows || 100) - 1, Math.floor(((vp.maxY - res.lat) / vp.spanY) * (rows || 100))));
@@ -302,7 +360,7 @@ $embalsesCode = @'
       }
     }
 
-    inside.sort((a, b) => (b.volUtilMm3 || 0) - (a.volUtilMm3 || 0));
+    inside.sort((a, b) => (b.volUtilMm3 || 0) - (a.volUtilMm3 || 0) || (b.areaHa || 0) - (a.areaHa || 0));
     lastBasinMatch = {
       basinName,
       inside,
@@ -313,18 +371,21 @@ $embalsesCode = @'
       qMedM3s: inside.reduce((s, x) => s + (x.qMedM3s || 0), 0)
     };
     updatePanelUI();
+    updateTopButton();
     return lastBasinMatch;
   }
 
   function getBasinCoupling(ab, grid, cols, rows) {
     const m = evaluateBasin(ab, grid, cols, rows);
-    if (!coupleEngine || !m.inside.length || m.volUtilMm3 <= 0) return null;
+    if (!coupleEngine || !m.inside.length) return null;
+    const totalMm3 = m.volUtilMm3 > 0 ? m.volUtilMm3 : m.inside.reduce((s, x) => s + ((x.areaHa || 0) * 0.12), 0);
+    if (totalMm3 <= 0) return null;
     const primary = m.inside[0];
     return {
       count: m.inside.length,
       names: m.inside.map(x => x.nombre),
-      volUtilMm3: m.volUtilMm3,
-      volUtilM3: m.volUtilMm3 * 1e6,
+      volUtilMm3: totalMm3,
+      volUtilM3: totalMm3 * 1e6,
       volMaxMm3: m.volMaxMm3,
       areaHa: m.areaHa,
       qMedM3s: m.qMedM3s,
@@ -358,6 +419,7 @@ $embalsesCode = @'
     ctx.rect(ox, oy, mapW, mapH);
     ctx.clip();
 
+    let labeled = 0;
     for (const res of reservoirs) {
       const inFrame = (res.lon >= vp.minX && res.lon <= vp.maxX && res.lat >= vp.minY && res.lat <= vp.maxY);
       const bbOverlap = res.bbox && !(res.bbox[2] < vp.minX || res.bbox[0] > vp.maxX || res.bbox[3] < vp.minY || res.bbox[1] > vp.maxY);
@@ -367,10 +429,10 @@ $embalsesCode = @'
       const r = Math.max(0, Math.min((rows || 100) - 1, Math.floor(((vp.maxY - res.lat) / vp.spanY) * (rows || 100))));
       const inside = inFrame && isCellInsideBasin(grid, cols, rows, r, c);
 
-      if (res.geometry) {
-        ctx.fillStyle = inside ? 'rgba(14, 165, 233, 0.58)' : 'rgba(99, 102, 241, 0.34)';
+      if (res.geometry && res.geometry.type !== 'Point') {
+        ctx.fillStyle = inside ? 'rgba(14, 165, 233, 0.62)' : 'rgba(99, 102, 241, 0.34)';
         ctx.strokeStyle = inside ? '#38bdf8' : '#a5b4fc';
-        ctx.lineWidth = inside ? 1.8 : 1.2;
+        ctx.lineWidth = inside ? 1.8 : 1.1;
         if (!inside) ctx.setLineDash([3, 2]); else ctx.setLineDash([]);
         if (res.geometry.type === 'Polygon') {
           drawRing(ctx, res.geometry.coordinates[0], vp, ox, oy, mapW, mapH);
@@ -384,12 +446,12 @@ $embalsesCode = @'
 
       const px = ox + ((res.lon - vp.minX) / vp.spanX) * mapW;
       const py = oy + ((vp.maxY - res.lat) / vp.spanY) * mapH;
-      const rad = Math.max(4.5, Math.min(11, 3.8 + Math.log10(Math.max(1, res.volUtilMm3 || 1)) * 2.2));
+      const rad = Math.max(4, Math.min(10, 3.6 + Math.log10(Math.max(1, res.volUtilMm3 || (res.areaHa / 10) || 1)) * 2.0));
 
       if (!res.hasPolygon) {
         ctx.beginPath();
-        ctx.arc(px, py, rad + 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = inside ? 'rgba(56, 189, 248, 0.25)' : 'rgba(129, 140, 248, 0.20)';
+        ctx.arc(px, py, rad + 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = inside ? 'rgba(56, 189, 248, 0.25)' : 'rgba(129, 140, 248, 0.18)';
         ctx.fill();
 
         ctx.beginPath();
@@ -397,42 +459,51 @@ $embalsesCode = @'
         ctx.fillStyle = inside ? '#0284c7' : '#4f46e5';
         ctx.fill();
         ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3;
         ctx.stroke();
       }
 
-      const tag = `${res.nombre}${res.volUtilMm3 > 0 ? ` (${res.volUtilMm3.toFixed(res.volUtilMm3 < 10 ? 1 : 0)} Mm³)` : ''}${inside ? '' : ' [reg.]'}`;
-      ctx.font = 'bold 9.5px system-ui';
-      const tw = ctx.measureText(tag).width;
-      const lx = Math.max(ox + 4, Math.min(ox + mapW - tw - 10, px + rad + 4));
-      const ly = Math.max(oy + 12, Math.min(oy + mapH - 6, py + 3));
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-      ctx.fillRect(lx - 3, ly - 9, tw + 6, 12);
-      ctx.fillStyle = inside ? '#7dd3fc' : '#c7d2fe';
-      ctx.fillText(tag, lx, ly);
+      if (inside || res.hasTechData || labeled < 14) {
+        labeled++;
+        const metricTxt = res.volUtilMm3 > 0
+          ? ` (${res.volUtilMm3.toFixed(res.volUtilMm3 < 10 ? 1 : 0)} Mm³)`
+          : (res.areaHa > 0 ? ` (${Math.round(res.areaHa)} ha)` : '');
+        const tag = `${res.nombre}${metricTxt}${inside ? '' : ' [reg.]'}`;
+        ctx.font = 'bold 9.2px system-ui';
+        const tw = ctx.measureText(tag).width;
+        const lx = Math.max(ox + 4, Math.min(ox + mapW - tw - 10, px + rad + 4));
+        const ly = Math.max(oy + 12, Math.min(oy + mapH - 6, py + 3));
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+        ctx.fillRect(lx - 3, ly - 9, tw + 6, 12);
+        ctx.fillStyle = inside ? '#7dd3fc' : '#c7d2fe';
+        ctx.fillText(tag, lx, ly);
+      }
     }
     ctx.restore();
   }
 
   function exportRegionalPdf() {
+    const techList = reservoirs.filter(r => r.hasTechData || r.volUtilMm3 > 0);
+    const listToPrint = techList.length ? techList : reservoirs.slice(0, 60);
     const totUtil = reservoirs.reduce((s, x) => s + (x.volUtilMm3 || 0), 0);
     const totMax  = reservoirs.reduce((s, x) => s + (x.volMaxMm3 || 0), 0);
     const totArea = reservoirs.reduce((s, x) => s + (x.areaHa || 0), 0);
-    const rows = reservoirs.map(r => `<tr>
+    const rows = listToPrint.map(r => `<tr>
       <td><strong>${r.nombre}</strong>${r.hasPolygon ? ' <span style="color:#0284c7;font-size:10px;">[Polígono]</span>' : ''}</td>
+      <td>${r.depto || '—'}</td>
       <td style="text-align:right;">${r.areaHa.toLocaleString('es-CO', { maximumFractionDigits: 1 })} ha</td>
-      <td style="text-align:right;">${r.volMaxMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })}</td>
-      <td style="text-align:right;font-weight:700;color:#0369a1;">${r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })}</td>
-      <td style="text-align:right;">${r.cotaMinM}–${r.cotaMaxM} m</td>
-      <td style="text-align:right;">${r.qMedM3s} / ${r.qMinM3s} m³/s</td>
+      <td style="text-align:right;">${r.volMaxMm3 > 0 ? r.volMaxMm3.toLocaleString('es-CO', { maximumFractionDigits: 1 }) : '—'}</td>
+      <td style="text-align:right;font-weight:700;color:#0369a1;">${r.volUtilMm3 > 0 ? r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 }) : '—'}</td>
+      <td style="text-align:right;">${r.cotaMaxM > 0 ? `${r.cotaMinM}–${r.cotaMaxM} m` : '—'}</td>
+      <td style="text-align:right;">${r.qMedM3s > 0 ? `${r.qMedM3s} / ${r.qMinM3s} m³/s` : '—'}</td>
       <td style="font-size:10.5px;">${r.notasEstado || r.notasTec || '—'}</td>
     </tr>`).join('');
 
     const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"/>
-      <title>Red Regional de Embalses — Antioquia y Sistemas Estratégicos</title>
+      <title>Red Nacional y Regional de Embalses — Colombia</title>
       <style>
         body{font-family:'Segoe UI',system-ui,sans-serif;margin:18px;color:#0f172a;background:#f1f5f9;}
-        .sheet{max-width:1060px;margin:0 auto;background:#fff;padding:22px 26px;border-radius:10px;}
+        .sheet{max-width:1080px;margin:0 auto;background:#fff;padding:22px 26px;border-radius:10px;}
         h1{margin:0 0 4px;font-size:18px;color:#0c4a6e;}
         .sub{font-size:12px;color:#475569;margin-bottom:14px;}
         .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}
@@ -448,16 +519,16 @@ $embalsesCode = @'
       </style></head><body>
       <div class="bar"><button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
       <div class="sheet">
-        <h1>Red Estratégica de Embalses · Seguridad Hídrica y Energética</h1>
-        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.4 · Fuente: Area_Volumen_Embalses_Antioquia.csv + Embalses_optimizado.geojson · Generado: ${new Date().toLocaleString('es-CO')}</div>
+        <h1>Red Estratégica de Embalses de Colombia · Seguridad Hídrica y Energética</h1>
+        <div class="sub">Observatorio de Inteligencia HidroTerritorial v6.4.1 · Fuente: ${geoSourceLabel} + Area_Volumen_Embalses_Antioquia.csv · Total entidades: ${reservoirs.length} · Generado: ${new Date().toLocaleString('es-CO')}</div>
         <div class="kpis">
-          <div class="kpi"><span>Embalses registrados</span><strong>${reservoirs.length}</strong></div>
-          <div class="kpi"><span>Volumen Útil Total</span><strong>${totUtil.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</strong></div>
-          <div class="kpi"><span>Volumen Máximo Total</span><strong>${totMax.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</strong></div>
-          <div class="kpi"><span>Espejo de Agua Total</span><strong>${totArea.toLocaleString('es-CO', { maximumFractionDigits: 0 })} ha</strong></div>
+          <div class="kpi"><span>Embalses en capa</span><strong>${reservoirs.length}</strong></div>
+          <div class="kpi"><span>Vol. Útil con Ficha</span><strong>${totUtil.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</strong></div>
+          <div class="kpi"><span>Vol. Máx con Ficha</span><strong>${totMax.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</strong></div>
+          <div class="kpi"><span>Espejo Total</span><strong>${totArea.toLocaleString('es-CO', { maximumFractionDigits: 0 })} ha</strong></div>
         </div>
         <table>
-          <thead><tr><th>Embalse</th><th style="text-align:right;">Área máx.</th><th style="text-align:right;">Vol. Máx (Mm³)</th><th style="text-align:right;">Vol. Útil (Mm³)</th><th style="text-align:right;">Cota Op.</th><th style="text-align:right;">Qmed / Qmín</th><th>Notas técnicas y rol</th></tr></thead>
+          <thead><tr><th>Embalse</th><th>Depto / Región</th><th style="text-align:right;">Área</th><th style="text-align:right;">Vol. Máx (Mm³)</th><th style="text-align:right;">Vol. Útil (Mm³)</th><th style="text-align:right;">Cota Op.</th><th style="text-align:right;">Qmed / Qmín</th><th>Rol hídrico / energético</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div></body></html>`;
@@ -475,44 +546,51 @@ $embalsesCode = @'
     }
 
     const totUtil = reservoirs.reduce((s, x) => s + (x.volUtilMm3 || 0), 0);
-    const totMax  = reservoirs.reduce((s, x) => s + (x.volMaxMm3 || 0), 0);
     const totArea = reservoirs.reduce((s, x) => s + (x.areaHa || 0), 0);
-    const maxUtil = Math.max(1, ...reservoirs.map(r => r.volUtilMm3 || 0));
+    const polyCount = reservoirs.filter(r => r.hasPolygon).length;
     const insideSet = new Set(lastBasinMatch.inside.map(x => x.id));
 
-    const sorted = [...reservoirs].sort((a, b) => (b.volUtilMm3 || 0) - (a.volUtilMm3 || 0));
-    const barsHtml = sorted.map(r => {
+    const techSorted = reservoirs.filter(r => r.volUtilMm3 > 0).sort((a, b) => b.volUtilMm3 - a.volUtilMm3);
+    const maxUtil = Math.max(1, ...techSorted.map(r => r.volUtilMm3));
+    const barsHtml = techSorted.map(r => {
       const pct = Math.max(1.5, (r.volUtilMm3 / maxUtil) * 100);
       const isIn = insideSet.has(r.id);
-      return `<div style="display:grid;grid-template-columns:165px 1fr 90px;gap:8px;align-items:center;margin-bottom:5px;font-size:11px;">
+      return `<div style="display:grid;grid-template-columns:165px 1fr 90px;gap:8px;align-items:center;margin-bottom:4px;font-size:11px;">
         <div style="text-align:right;color:${isIn ? '#34d399' : '#cbd5e1'};font-weight:${isIn ? '700' : '500'};">${r.nombre}${isIn ? ' ★' : ''}</div>
-        <div style="background:#0f172a;border-radius:4px;height:12px;overflow:hidden;border:1px solid rgba(56,189,248,0.2);">
+        <div style="background:#0f172a;border-radius:4px;height:11px;overflow:hidden;border:1px solid rgba(56,189,248,0.2);">
           <div style="height:100%;width:${pct.toFixed(1)}%;background:${isIn ? '#10b981' : '#0ea5e9'};"></div>
         </div>
         <div style="color:#7dd3fc;font-weight:700;">${r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</div>
       </div>`;
     }).join('');
 
-    const rowsHtml = sorted.map(r => {
+    const q = normName(modalQuery);
+    let filtered = reservoirs.slice();
+    if (modalFilter === 'tech') filtered = filtered.filter(r => r.hasTechData || r.volUtilMm3 > 0);
+    else if (modalFilter === 'basin') filtered = filtered.filter(r => insideSet.has(r.id));
+    if (q) filtered = filtered.filter(r => normName(`${r.nombre} ${r.depto} ${r.notasEstado} ${r.notasTec}`).includes(q));
+    filtered.sort((a, b) => (insideSet.has(b.id) - insideSet.has(a.id)) || (b.volUtilMm3 - a.volUtilMm3) || (b.areaHa - a.areaHa));
+
+    const rowsHtml = filtered.length ? filtered.slice(0, 150).map(r => {
       const isIn = insideSet.has(r.id);
       return `<tr style="${isIn ? 'background:rgba(16,185,129,0.12);' : ''}">
-        <td><strong>${r.nombre}</strong> ${isIn ? '<span style="color:#34d399;font-size:10px;font-weight:700;">[En cuenca]</span>' : ''} ${r.hasPolygon ? '<span style="color:#38bdf8;font-size:9.5px;">⬡</span>' : '<span style="color:#94a3b8;font-size:9.5px;">●</span>'}</td>
-        <td style="text-align:right;">${r.areaHa.toLocaleString('es-CO', { maximumFractionDigits: 0 })} ha</td>
-        <td style="text-align:right;">${r.volMaxMm3.toLocaleString('es-CO', { maximumFractionDigits: 1 })}</td>
-        <td style="text-align:right;color:#7dd3fc;font-weight:700;">${r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })}</td>
-        <td style="text-align:right;white-space:nowrap;">${r.cotaMinM}–${r.cotaMaxM} m</td>
-        <td style="text-align:right;white-space:nowrap;">${r.profMedM} m (${r.profMaxM})</td>
-        <td style="text-align:right;white-space:nowrap;">${r.qMedM3s} / ${r.qMinM3s}</td>
+        <td><strong>${r.nombre}</strong> ${isIn ? '<span style="color:#34d399;font-size:10px;font-weight:700;">[En cuenca]</span>' : ''} ${r.hasPolygon ? '<span style="color:#38bdf8;font-size:9.5px;" title="Polígono GIS">⬡</span>' : '<span style="color:#94a3b8;font-size:9.5px;" title="Coordenada CSV">●</span>'}</td>
+        <td style="font-size:10.5px;color:#94a3b8;">${r.depto || '—'}</td>
+        <td style="text-align:right;">${r.areaHa > 0 ? r.areaHa.toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' ha' : '—'}</td>
+        <td style="text-align:right;">${r.volMaxMm3 > 0 ? r.volMaxMm3.toLocaleString('es-CO', { maximumFractionDigits: 1 }) : '—'}</td>
+        <td style="text-align:right;color:#7dd3fc;font-weight:700;">${r.volUtilMm3 > 0 ? r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 }) : '—'}</td>
+        <td style="text-align:right;white-space:nowrap;">${r.cotaMaxM > 0 ? `${r.cotaMinM}–${r.cotaMaxM} m` : '—'}</td>
+        <td style="text-align:right;white-space:nowrap;">${r.qMedM3s > 0 ? `${r.qMedM3s} / ${r.qMinM3s}` : '—'}</td>
         <td style="font-size:10.5px;color:#cbd5e1;">${r.notasEstado || r.notasTec || '—'}</td>
       </tr>`;
-    }).join('');
+    }).join('') : `<tr><td colspan="8" style="text-align:center;padding:14px;color:#94a3b8;">Sin embalses para el filtro seleccionado.</td></tr>`;
 
     modalEl.innerHTML = `
-      <div style="width:min(1120px,96vw);max-height:90vh;overflow-y:auto;background:#0b1426;border:1px solid #38bdf8;border-radius:10px;padding:16px 18px;color:#e2e8f0;box-shadow:0 18px 46px rgba(0,0,0,0.75);">
+      <div style="width:min(1140px,96vw);max-height:90vh;overflow-y:auto;background:#0b1426;border:1px solid #38bdf8;border-radius:10px;padding:16px 18px;color:#e2e8f0;box-shadow:0 18px 46px rgba(0,0,0,0.75);">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(56,189,248,0.3);padding-bottom:8px;">
           <div>
-            <strong style="font-size:14.5px;color:#7dd3fc;">💧 Red Estratégica de Embalses · Seguridad Hídrica y Energética (v6.4)</strong>
-            <div style="font-size:11px;color:#94a3b8;">Cuenca activa: <strong style="color:#e2e8f0;">${lastBasinMatch.basinName}</strong> · Polígonos GeoJSON: ${geoFeatures.length} · Registros CSV: ${reservoirs.length}</div>
+            <strong style="font-size:14.5px;color:#7dd3fc;">💧 Embalses Estratégicos de Colombia · Seguridad Hídrica y Energética (v6.4.1)</strong>
+            <div style="font-size:11px;color:#94a3b8;">Cuenca activa: <strong style="color:#e2e8f0;">${lastBasinMatch.basinName}</strong> · Fuente GIS: <strong style="color:#38bdf8;">${geoSourceLabel}</strong> (${polyCount} polígonos)</div>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" id="embBtnPdf" class="btn sm" style="border-color:#38bdf8;color:#7dd3fc;">🖨️ Ficha Embalses PDF</button>
@@ -522,12 +600,12 @@ $embalsesCode = @'
 
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;">
           <div style="background:#0f172a;border:1px solid rgba(56,189,248,0.28);border-radius:7px;padding:8px 10px;">
-            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Vol. Útil Regional</div>
-            <div style="font-size:16px;font-weight:700;color:#7dd3fc;">${totUtil.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</div>
+            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Embalses Colombia</div>
+            <div style="font-size:16px;font-weight:700;color:#e2e8f0;">${reservoirs.length} <span style="font-size:11px;color:#38bdf8;">(${polyCount} políg.)</span></div>
           </div>
           <div style="background:#0f172a;border:1px solid rgba(56,189,248,0.28);border-radius:7px;padding:8px 10px;">
-            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Vol. Máximo Regional</div>
-            <div style="font-size:16px;font-weight:700;color:#e2e8f0;">${totMax.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</div>
+            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Vol. Útil con Ficha</div>
+            <div style="font-size:16px;font-weight:700;color:#7dd3fc;">${totUtil.toLocaleString('es-CO', { maximumFractionDigits: 1 })} Mm³</div>
           </div>
           <div style="background:#0f172a;border:1px solid rgba(56,189,248,0.28);border-radius:7px;padding:8px 10px;">
             <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Espejo de Agua Total</div>
@@ -540,22 +618,31 @@ $embalsesCode = @'
         </div>
 
         <div style="background:#070e1d;border:1px solid rgba(56,189,248,0.24);border-radius:8px;padding:10px 12px;margin-top:10px;">
-          <div style="font-size:10.5px;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Volumen útil por embalse (Mm³ · ★ en cuenca activa)</div>
+          <div style="font-size:10.5px;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Volumen útil embalses con ficha técnica (Mm³ · ★ en cuenca activa)</div>
           ${barsHtml}
         </div>
 
-        <div style="overflow-x:auto;margin-top:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn sm emb-flt" data-f="all" style="${modalFilter === 'all' ? 'border-color:#38bdf8;color:#7dd3fc;background:rgba(56,189,248,0.16);' : ''}">Todos (${reservoirs.length})</button>
+            <button type="button" class="btn sm emb-flt" data-f="tech" style="${modalFilter === 'tech' ? 'border-color:#38bdf8;color:#7dd3fc;background:rgba(56,189,248,0.16);' : ''}">Con Ficha Vol. Útil (${techSorted.length})</button>
+            <button type="button" class="btn sm emb-flt" data-f="basin" style="${modalFilter === 'basin' ? 'border-color:#34d399;color:#6ee7b7;background:rgba(16,185,129,0.16);' : ''}">En Cuenca Activa (${lastBasinMatch.inside.length})</button>
+          </div>
+          <input type="text" id="embSearchInput" value="${modalQuery.replace(/"/g, '&quot;')}" placeholder="Buscar embalse o departamento..." style="background:#0f172a;color:#e2e8f0;border:1px solid rgba(56,189,248,0.4);border-radius:6px;padding:4px 8px;font-size:11.5px;width:240px;" />
+        </div>
+
+        <div style="overflow-x:auto;margin-top:8px;">
           <table style="width:100%;border-collapse:collapse;font-size:11.2px;">
             <thead>
               <tr style="background:#0f172a;color:#7dd3fc;font-size:10px;text-transform:uppercase;">
                 <th style="padding:6px;text-align:left;">Embalse (⬡ políg. · ● pt)</th>
-                <th style="padding:6px;text-align:right;">Área máx.</th>
+                <th style="padding:6px;text-align:left;">Depto</th>
+                <th style="padding:6px;text-align:right;">Área</th>
                 <th style="padding:6px;text-align:right;">Vol. Máx</th>
                 <th style="padding:6px;text-align:right;">Vol. Útil</th>
                 <th style="padding:6px;text-align:right;">Cota Op.</th>
-                <th style="padding:6px;text-align:right;">Prof. Med (Máx)</th>
                 <th style="padding:6px;text-align:right;">Qmed / Qmín</th>
-                <th style="padding:6px;text-align:left;">Rol hídrico / energético</th>
+                <th style="padding:6px;text-align:left;">Rol / Fuente</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
@@ -566,6 +653,39 @@ $embalsesCode = @'
     modalEl.style.display = 'flex';
     document.getElementById('embBtnClose')?.addEventListener('click', () => { modalEl.style.display = 'none'; });
     document.getElementById('embBtnPdf')?.addEventListener('click', exportRegionalPdf);
+    modalEl.querySelectorAll('.emb-flt').forEach(b => {
+      b.addEventListener('click', () => { modalFilter = b.dataset.f; openRegionalModal(); });
+    });
+    const inp = document.getElementById('embSearchInput');
+    inp?.addEventListener('input', () => {
+      modalQuery = inp.value;
+      openRegionalModal();
+      const again = document.getElementById('embSearchInput');
+      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    });
+  }
+
+  function updateTopButton() {
+    const btn = document.getElementById('btnEmbalsesTop');
+    if (!btn) return;
+    const inCnt = lastBasinMatch.inside.length;
+    btn.textContent = inCnt > 0 ? `💧 Embalses (${inCnt}/${reservoirs.length})` : `💧 Embalses (${reservoirs.length})`;
+    btn.style.borderColor = inCnt > 0 ? '#34d399' : '#38bdf8';
+    btn.style.color = inCnt > 0 ? '#6ee7b7' : '#7dd3fc';
+  }
+
+  function attachTopButton() {
+    const anchor = document.getElementById('btnMatrizPoter') || document.getElementById('btnSaveScenario') || document.getElementById('btnFreezeGhost');
+    if (!anchor || !anchor.parentElement || document.getElementById('btnEmbalsesTop')) return;
+    const btn = document.createElement('button');
+    btn.id = 'btnEmbalsesTop';
+    btn.type = 'button';
+    btn.className = 'btn sm';
+    btn.title = 'Abrir Red Nacional y Regional de Embalses (Seguridad Hídrica y Energética)';
+    btn.style.cssText = 'font-size:0.72rem; margin-right:4px;';
+    btn.addEventListener('click', openRegionalModal);
+    anchor.parentElement.insertBefore(btn, anchor);
+    updateTopButton();
   }
 
   function ensurePanelUI() {
@@ -580,8 +700,8 @@ $embalsesCode = @'
     card.style.cssText = 'margin-top:8px;padding:8px 10px;background:rgba(14,165,233,0.09);border:1px solid rgba(56,189,248,0.42);border-radius:7px;font-size:11px;color:#e2e8f0;';
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong style="color:#7dd3fc;font-size:11.3px;">💧 Embalses Estratégicos (v6.4)</strong>
-        <button type="button" id="btnOpenEmbalsesModal" class="btn sm" style="padding:2px 7px;font-size:10px;border-color:#38bdf8;color:#7dd3fc;">Red Regional (11)</button>
+        <strong style="color:#7dd3fc;font-size:11.3px;">💧 Embalses Estratégicos (v6.4.1)</strong>
+        <button type="button" id="btnOpenEmbalsesModal" class="btn sm" style="padding:2px 7px;font-size:10px;border-color:#38bdf8;color:#7dd3fc;">Red Nacional</button>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:10.5px;">
         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
@@ -591,7 +711,7 @@ $embalsesCode = @'
           <input type="checkbox" id="chkCoupleEmbalses" checked /> Acoplar Vol. Útil real
         </label>
       </div>
-      <div id="stiEmbalsesBody" style="margin-top:5px;font-size:10.5px;color:#cbd5e1;">Cargando capa y tabla de embalses...</div>
+      <div id="stiEmbalsesBody" style="margin-top:5px;font-size:10.5px;color:#cbd5e1;">Cargando capa nacional y tabla de embalses...</div>
     `;
     anchor.parentElement.insertBefore(card, anchor.nextSibling);
 
@@ -610,39 +730,40 @@ $embalsesCode = @'
     ensurePanelUI();
     const body = document.getElementById('stiEmbalsesBody');
     const btn = document.getElementById('btnOpenEmbalsesModal');
-    if (btn && loaded) btn.textContent = `Red Regional (${reservoirs.length})`;
+    if (btn && loaded) btn.textContent = `Red Colombia (${reservoirs.length})`;
     if (!body) return;
     if (loadError) {
       body.innerHTML = `<span style="color:#fca5a5;">Error al cargar embalses: ${loadError}</span>`;
       return;
     }
     if (!loaded) {
-      body.textContent = 'Cargando capa y tabla de embalses...';
+      body.textContent = 'Cargando capa nacional y tabla de embalses...';
       return;
     }
     const totUtil = reservoirs.reduce((s, x) => s + (x.volUtilMm3 || 0), 0);
     if (lastBasinMatch.inside.length) {
-      const items = lastBasinMatch.inside.map(r =>
+      const items = lastBasinMatch.inside.slice(0, 6).map(r =>
         `<div style="margin-top:3px;padding:3px 6px;background:rgba(15,23,42,0.75);border-left:2px solid #38bdf8;border-radius:3px;">
-          <strong style="color:#e0f2fe;">${r.nombre}</strong> · Útil: <strong>${r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })} Mm³</strong> · Espejo: ${r.areaHa} ha · Qmed: ${r.qMedM3s} m³/s
+          <strong style="color:#e0f2fe;">${r.nombre}</strong>${r.volUtilMm3 > 0 ? ` · Útil: <strong>${r.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })} Mm³</strong>` : ''} · Área: ${Math.round(r.areaHa)} ha
         </div>`
       ).join('');
       body.innerHTML = `
-        <div style="color:#34d399;font-weight:700;">En cuenca: ${lastBasinMatch.inside.length} embalse(s) · ${lastBasinMatch.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })} Mm³ útiles (${lastBasinMatch.areaHa.toLocaleString('es-CO', { maximumFractionDigits: 0 })} ha)</div>
+        <div style="color:#34d399;font-weight:700;">En cuenca: ${lastBasinMatch.inside.length} embalse(s)${lastBasinMatch.volUtilMm3 > 0 ? ` · ${lastBasinMatch.volUtilMm3.toLocaleString('es-CO', { maximumFractionDigits: 2 })} Mm³ útiles` : ''} (${Math.round(lastBasinMatch.areaHa)} ha)</div>
         ${items}
-        ${lastBasinMatch.nearby.length ? `<div style="margin-top:4px;color:#a5b4fc;font-size:10px;">Entorno próximo: ${lastBasinMatch.nearby.map(x => `${x.nombre} (${x.volUtilMm3} Mm³)`).join(', ')}</div>` : ''}
+        ${lastBasinMatch.nearby.length ? `<div style="margin-top:4px;color:#a5b4fc;font-size:10px;">Entorno próximo: ${lastBasinMatch.nearby.slice(0, 4).map(x => x.nombre).join(', ')}</div>` : ''}
       `;
     } else {
       body.innerHTML = `
-        <div style="color:#94a3b8;">Sin embalses mayores dentro de esta cuenca.${lastBasinMatch.nearby.length ? ` Próximos: <span style="color:#a5b4fc;">${lastBasinMatch.nearby.map(x => `${x.nombre} (${x.volUtilMm3} Mm³)`).join(', ')}</span>.` : ''}</div>
-        <div style="margin-top:2px;color:#7dd3fc;">Sistema regional cargado: ${reservoirs.length} embalses · ${totUtil.toLocaleString('es-CO', { maximumFractionDigits: 0 })} Mm³ útiles.</div>
+        <div style="color:#94a3b8;">Sin embalses dentro de esta cuenca.${lastBasinMatch.nearby.length ? ` Próximos: <span style="color:#a5b4fc;">${lastBasinMatch.nearby.slice(0, 4).map(x => x.nombre).join(', ')}</span>.` : ''}</div>
+        <div style="margin-top:2px;color:#7dd3fc;">Capa nacional (${geoSourceLabel}): ${reservoirs.length} embalses · ${totUtil.toLocaleString('es-CO', { maximumFractionDigits: 0 })} Mm³ con ficha.</div>
       `;
     }
   }
 
   function init() {
+    attachTopButton();
     ensurePanelUI();
-    setInterval(ensurePanelUI, 2000);
+    setInterval(() => { attachTopButton(); ensurePanelUI(); }, 1800);
     loadAllData();
 
     window.STIEmbalses = {
@@ -662,8 +783,3 @@ $embalsesCode = @'
     setTimeout(init, 650);
   }
 })();
-'@
-
-$outPath = "C:\Users\coord.restauracion\Desktop\Observatorio_V6.0\sti_embalses.js"
-[System.IO.File]::WriteAllText($outPath, $embalsesCode, (New-Object System.Text.UTF8Encoding $false))
-Get-Item $outPath | Select-Object Name, Length
