@@ -1414,9 +1414,13 @@
   let zoomPlaceholder = null;
 
   function redrawZoomed() {
-    requestAnimationFrame(() => {
-      if (window.App && window.App.render) window.App.render();
-    });
+    const go = () => {
+      if (typeof App !== 'undefined' && App && App.render) App.render();
+      else if (window.App && window.App.render) window.App.render();
+      if (window.STIRenderCharts) window.STIRenderCharts();
+    };
+    requestAnimationFrame(go);
+    setTimeout(go, 70);
   }
 
   function openZoom(el, mode = 'zoomed') {

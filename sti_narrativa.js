@@ -14,22 +14,30 @@
       : (Array.isArray(s.pillars) ? s.pillars
       : (Array.isArray(s.sse) ? s.sse : [])));
 
-    const svcs = rawList.length >= 5 ? rawList.slice(0, 5).map(it => ({
+    const bioFallbacks = [
+      `${Math.round(s.sedRetainedT || 0).toLocaleString('es-CO')} t sed./año retenidos · Acuíf. ${Math.round(s.aqPct || 100)}%`,
+      `OD ${(Number(s.odMgL) || 0).toFixed(1)} mg/L · Carga pec. ${Math.round(s.pecDboKgD || 0).toLocaleString('es-CO')} kg DBO₅/d`,
+      `${(Number(s.co2Mt) || ((Number(s.protectedCarbonT) || 0) * 3.67 / 1e6)).toFixed(2)} Mt CO₂e · ${s.prediosCount || 0} predios`,
+      `IUA ${(Number(s.iuaPct) || 0).toFixed(1)}% · PTAP ${Math.round(s.ptapCov || 0)}% · Alim. ${Math.round(s.foodScore || 0)}%`,
+      `Bosque ${Math.round(s.forestHa || 0).toLocaleString('es-CO')} ha (${Math.round(s.forestPct || 0)}%) · +${s.newUrbanCells || 0} urb.`
+    ];
+
+    const svcs = rawList.length >= 5 ? rawList.slice(0, 5).map((it, idx) => ({
       name: it.name || it.label || it.title || 'Servicio',
       val: Math.max(0, Math.min(100, Math.round(Number(it.val ?? it.score ?? it.pct ?? 0)))),
       delta: Number(it.delta ?? it.diff ?? 0),
-      detail: it.detail || it.bio || it.desc || ''
+      detail: it.metric || it.bio || it.indicator || it.detail || it.sub || it.note || it.kpi || it.text || it.desc || it.unit || bioFallbacks[idx]
     })) : [
-      { name: 'Regulación hídrica y sedimentos', val: Math.round(s.aqPct || 80), delta: 0, detail: `Acuífero ${s.aqPct || 100}%` },
-      { name: 'Purificación y asimilación (OD)', val: Math.min(100, Math.round(((s.odMgL || 5) / 8) * 100)), delta: 0, detail: `OD ${(s.odMgL || 0).toFixed(1)} mg/L` },
-      { name: 'Captura y reserva de carbono', val: Math.min(100, Math.round(s.forestPct || 80)), delta: 0, detail: `${(s.protectedCarbonT || 0).toLocaleString('es-CO')} tC` },
-      { name: 'Provisión hídrica y alimentaria', val: Math.min(100, Math.round(s.ptapCov || 70)), delta: 0, detail: `IUA ${(s.iuaPct || 0).toFixed(1)}% · PTAP ${s.ptapCov || 0}%` },
-      { name: 'Hábitat y conectividad riparia', val: Math.min(100, Math.round((s.forestPct || 60) * 0.8)), delta: 0, detail: `Bosque ${(s.forestHa || 0).toLocaleString('es-CO')} ha` }
+      { name: 'Regulación hídrica y sedimentos', val: Math.round(s.aqPct || 80), delta: 0, detail: bioFallbacks[0] },
+      { name: 'Purificación y asimilación (OD)', val: Math.min(100, Math.round(((s.odMgL || 5) / 8) * 100)), delta: 0, detail: bioFallbacks[1] },
+      { name: 'Captura y reserva de carbono', val: Math.min(100, Math.round(s.forestPct || 80)), delta: 0, detail: bioFallbacks[2] },
+      { name: 'Provisión hídrica y alimentaria', val: Math.min(100, Math.round(s.ptapCov || 70)), delta: 0, detail: bioFallbacks[3] },
+      { name: 'Hábitat y conectividad riparia', val: Math.min(100, Math.round((s.forestPct || 60) * 0.8)), delta: 0, detail: bioFallbacks[4] }
     ];
 
     const shortLabels = ['Regulación\nhídrica', 'Purificación\n(OD)', 'Reserva de\ncarbono', 'Provisión\nhídrica/alim.', 'Hábitat y\nriparia'];
     const colors = ['#0284c7', '#7c3aed', '#059669', '#0d9488', '#d97706'];
-    const cx = 175, cy = 138, R = 86;
+    const cx = 200, cy = 154, R = 76;
 
     const ptAt = (idx, pct) => {
       const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
@@ -42,55 +50,64 @@
       return `<polygon points="${pts}" fill="none" stroke="${lvl === 75 ? '#10b981' : '#cbd5e1'}" stroke-width="${lvl === 75 ? '1.3' : '0.9'}" ${lvl === 75 ? 'stroke-dasharray="4 3"' : ''}/>`;
     }).join('');
 
+    const lblShifts = [
+      { dx: 0,   dy: -24, anchor: 'middle' },
+      { dx: 18,  dy: -4,  anchor: 'start'  },
+      { dx: 10,  dy: 20,  anchor: 'start'  },
+      { dx: -10, dy: 20,  anchor: 'end'    },
+      { dx: -18, dy: -4,  anchor: 'end'    }
+    ];
+
     const axes = [0, 1, 2, 3, 4].map(i => {
       const [x2, y2] = ptAt(i, 100);
-      const [lx, ly] = ptAt(i, 123);
+      const sh = lblShifts[i];
+      const lx = x2 + sh.dx, ly = y2 + sh.dy;
       const lines = shortLabels[i].split('\n');
       return `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#cbd5e1" stroke-width="0.9"/>
-        <text x="${lx.toFixed(1)}" y="${(ly - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">${lines[0]}</text>
-        <text x="${lx.toFixed(1)}" y="${(ly + 8).toFixed(1)}" text-anchor="middle" font-size="9.2" fill="#334155">${lines[1] || ''} (${svcs[i].val}%)</text>`;
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${sh.anchor}" font-size="10" font-weight="700" fill="#0f172a">${lines[0]}</text>
+        <text x="${lx.toFixed(1)}" y="${(ly + 12).toFixed(1)}" text-anchor="${sh.anchor}" font-size="9.5" fill="#334155">${lines[1] || ''} (${svcs[i].val}%)</text>`;
     }).join('');
 
     const basePts = svcs.map((sv, i) => ptAt(i, Math.max(0, Math.min(100, sv.val - sv.delta))).map(n => n.toFixed(1)).join(',')).join(' ');
     const nowPts  = svcs.map((sv, i) => ptAt(i, sv.val).map(n => n.toFixed(1)).join(',')).join(' ');
     const dots = svcs.map((sv, i) => {
       const [x, y] = ptAt(i, sv.val);
-      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${colors[i]}" stroke="#fff" stroke-width="1.5"/>`;
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="${colors[i]}" stroke="#fff" stroke-width="1.6"/>`;
     }).join('');
 
     const radarSvg = `
-      <svg viewBox="0 0 350 272" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
+      <svg viewBox="0 0 400 304" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
         ${rings}
         ${axes}
         <polygon points="${basePts}" fill="rgba(148,163,184,0.16)" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
         <polygon points="${nowPts}" fill="rgba(2,132,199,0.22)" stroke="#0284c7" stroke-width="2.2"/>
         ${dots}
-        <text x="175" y="264" text-anchor="middle" font-size="9" fill="#475569">Azul sólido: Año ${s.simYear} (${s.calYear}) · Gris punteado: Año 0 · Verde punteado: Umbral 75%</text>
+        <text x="200" y="294" text-anchor="middle" font-size="9.2" fill="#475569">Azul: Año ${s.simYear} (${s.calYear}) · Gris punteado: Año 0 · Verde: Meta 75%</text>
       </svg>`;
 
     const barRows = svcs.map((sv, i) => {
       const baseV = Math.max(0, Math.min(100, sv.val - sv.delta));
-      const y = 24 + i * 44;
-      const bw = 220;
+      const y = 28 + i * 44;
+      const bw = 248;
       const wNow = (sv.val / 100) * bw;
       const wBase = (baseV / 100) * bw;
       const col = sv.val >= 75 ? '#059669' : (sv.val >= 50 ? '#d97706' : '#dc2626');
       const dTxt = sv.delta > 0 ? `+${sv.delta}` : (sv.delta < 0 ? `${sv.delta}` : '=');
       return `
-        <text x="8" y="${y + 8}" font-size="10.2" font-weight="700" fill="#0f172a">${escHtml(sv.name)}</text>
-        <rect x="8" y="${y + 14}" width="${bw}" height="12" rx="4" fill="#e2e8f0"/>
-        <rect x="8" y="${y + 14}" width="${wNow.toFixed(1)}" height="12" rx="4" fill="${col}"/>
-        <line x1="${(8 + wBase).toFixed(1)}" y1="${y + 12}" x2="${(8 + wBase).toFixed(1)}" y2="${y + 28}" stroke="#0f172a" stroke-width="2"/>
-        <line x1="${(8 + bw * 0.75).toFixed(1)}" y1="${y + 12}" x2="${(8 + bw * 0.75).toFixed(1)}" y2="${y + 28}" stroke="#059669" stroke-width="1.1" stroke-dasharray="2 2"/>
-        <text x="${8 + bw + 8}" y="${y + 24}" font-size="10.5" font-weight="700" fill="${col}">${sv.val}%</text>
-        <text x="${8 + bw + 44}" y="${y + 24}" font-size="9.5" font-weight="600" fill="${sv.delta >= 0 ? '#059669' : '#dc2626'}">(${dTxt})</text>`;
+        <text x="10" y="${y + 8}" font-size="10.4" font-weight="700" fill="#0f172a">${escHtml(sv.name)}</text>
+        <rect x="10" y="${y + 14}" width="${bw}" height="12" rx="4" fill="#e2e8f0"/>
+        <rect x="10" y="${y + 14}" width="${wNow.toFixed(1)}" height="12" rx="4" fill="${col}"/>
+        <line x1="${(10 + wBase).toFixed(1)}" y1="${y + 12}" x2="${(10 + wBase).toFixed(1)}" y2="${y + 28}" stroke="#0f172a" stroke-width="2"/>
+        <line x1="${(10 + bw * 0.75).toFixed(1)}" y1="${y + 12}" x2="${(10 + bw * 0.75).toFixed(1)}" y2="${y + 28}" stroke="#059669" stroke-width="1.2" stroke-dasharray="2 2"/>
+        <text x="${10 + bw + 10}" y="${y + 24}" font-size="10.8" font-weight="700" fill="${col}">${sv.val}%</text>
+        <text x="${10 + bw + 52}" y="${y + 24}" font-size="10" font-weight="600" fill="${sv.delta >= 0 ? '#059669' : '#dc2626'}">(${dTxt})</text>`;
     }).join('');
 
     const barsSvg = `
-      <svg viewBox="0 0 320 264" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
-        <text x="8" y="13" font-size="10" font-weight="700" fill="#0369a1">DESEMPEÑO POR SERVICIO VS. LÍNEA BASE (MARCA NEGRA = AÑO 0)</text>
+      <svg viewBox="0 0 400 274" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
+        <text x="10" y="15" font-size="9.8" font-weight="700" fill="#0369a1">DESEMPEÑO POR SERVICIO VS. AÑO 0 (MARCA NEGRA)</text>
         ${barRows}
-        <text x="8" y="256" font-size="9" fill="#475569">Línea verde punteada: meta de sostenibilidad (75/100) · Delta (Δ) frente al Año 0</text>
+        <text x="10" y="264" font-size="9.2" fill="#475569">Línea verde punteada: meta de sostenibilidad (75/100) · Variación frente al Año 0</text>
       </svg>`;
 
     const statusBadge = v => v >= 75
@@ -118,17 +135,17 @@
     ];
 
     const cardsHtml = svcs.map((sv, i) => `
-      <div style="padding:8px 10px;border:1px solid #cbd5e1;border-left:4px solid ${colors[i]};border-radius:6px;background:#f8fafc;margin-bottom:7px;font-size:11.8px;">
+      <div class="avoid-break" style="padding:8px 10px;border:1px solid #cbd5e1;border-left:4px solid ${colors[i]};border-radius:6px;background:#f8fafc;margin-bottom:7px;font-size:11.8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px;">
           <strong style="color:#0c4a6e;">${i + 1}. ${escHtml(sv.name)}</strong>
           <span>${statusBadge(sv.val)} <strong style="color:#0f172a;">${sv.val}/100</strong> <small style="color:#475569;">(Δ ${sv.delta >= 0 ? '+' : ''}${sv.delta} pts)</small></span>
         </div>
-        <div style="color:#334155;margin-bottom:3px;"><strong>Indicador biofísico:</strong> ${escHtml(sv.detail || 'Evaluado con rasters y balance real de la cuenca')}.</div>
+        <div style="color:#334155;margin-bottom:3px;"><strong>Indicador biofísico:</strong> ${escHtml(sv.detail)}.</div>
         <div style="color:#1e293b;"><strong>Lectura y acción sugerida:</strong> ${recs[i]}</div>
       </div>`).join('');
 
     return `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 10px;align-items:center;">
+      <div class="avoid-break" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 10px;align-items:center;">
         <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">${radarSvg}</div>
         <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">${barsSvg}</div>
       </div>

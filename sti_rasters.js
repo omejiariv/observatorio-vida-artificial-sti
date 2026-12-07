@@ -11,6 +11,127 @@
      de embalses en malla HD y leyenda nativa CLC 1-13 / Dynamic World.
    ============================================================================ */
 (() => {
+
+  function buildHydroMainStem(insideMask, elevGrid, rows, cols, cellMeters) {
+    let outR = -1, outC = -1, minZ = Infinity;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!insideMask[r][c]) continue;
+        const z = elevGrid[r][c];
+        if (z < minZ) { minZ = z; outR = r; outC = c; }
+      }
+    }
+    if (outR < 0) return null;
+
+    const total = rows * cols;
+    const visited = new Uint8Array(total);
+    const parent = new Int32Array(total).fill(-1);
+    const order = [];
+
+    const heapZ = [];
+    const heapIdx = [];
+    const pushH = (z, idx) => {
+      let i = heapZ.length;
+      heapZ.push(z); heapIdx.push(idx);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapZ[p] <= heapZ[i]) break;
+        const tz = heapZ[p], ti = heapIdx[p];
+        heapZ[p] = heapZ[i]; heapIdx[p] = heapIdx[i];
+        heapZ[i] = tz; heapIdx[i] = ti;
+        i = p;
+      }
+    };
+    const popH = () => {
+      const z = heapZ[0], idx = heapIdx[0];
+      const lz = heapZ.pop(), li = heapIdx.pop();
+      if (heapZ.length) {
+        heapZ[0] = lz; heapIdx[0] = li;
+        let i = 0, n = heapZ.length;
+        while (true) {
+          let l = (i << 1) + 1, r = l + 1, sm = i;
+          if (l < n && heapZ[l] < heapZ[sm]) sm = l;
+          if (r < n && heapZ[r] < heapZ[sm]) sm = r;
+          if (sm === i) break;
+          const tz = heapZ[i], ti = heapIdx[i];
+          heapZ[i] = heapZ[sm]; heapIdx[i] = heapIdx[sm];
+          heapZ[sm] = tz; heapIdx[sm] = ti;
+          i = sm;
+        }
+      }
+      return { z, idx };
+    };
+
+    const startIdx = outR * cols + outC;
+    visited[startIdx] = 1;
+    pushH(minZ, startIdx);
+
+    const dirs = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+    while (heapZ.length) {
+      const { z: fz, idx } = popH();
+      order.push(idx);
+      const r = Math.floor(idx / cols), c = idx % cols;
+      for (let d = 0; d < 8; d++) {
+        const nr = r + dirs[d][0], nc = c + dirs[d][1];
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || !insideMask[nr][nc]) continue;
+        const nIdx = nr * cols + nc;
+        if (visited[nIdx]) continue;
+        visited[nIdx] = 1;
+        parent[nIdx] = idx;
+        const nfz = Math.max(elevGrid[nr][nc], fz + 0.001);
+        pushH(nfz, nIdx);
+      }
+    }
+
+    const acc = new Int32Array(total).fill(1);
+    for (let i = order.length - 1; i >= 0; i--) {
+      const idx = order[i], p = parent[idx];
+      if (p >= 0) acc[p] += acc[idx];
+    }
+
+    const revPath = [];
+    const seen = new Uint8Array(total);
+    let cur = startIdx;
+    while (cur >= 0 && !seen[cur]) {
+      seen[cur] = 1;
+      const r = Math.floor(cur / cols), c = cur % cols;
+      revPath.push({ r, c, z: elevGrid[r][c] });
+      let bestChild = -1, bestScore = -1;
+      for (let d = 0; d < 8; d++) {
+        const nr = r + dirs[d][0], nc = c + dirs[d][1];
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        const nIdx = nr * cols + nc;
+        if (parent[nIdx] === cur && !seen[nIdx]) {
+          const sc = acc[nIdx] * 1000 + elevGrid[nr][nc] * 0.01;
+          if (sc > bestScore) { bestScore = sc; bestChild = nIdx; }
+        }
+      }
+      cur = bestChild;
+    }
+
+    if (revPath.length < 4) return null;
+    const points = revPath.reverse(); // Cabecera -> Desembocadura
+
+    const sm = points.map((pt, i) => {
+      let s = 0, cnt = 0;
+      for (let k = Math.max(0, i - 1); k <= Math.min(points.length - 1, i + 1); k++) {
+        s += points[k].z; cnt++;
+      }
+      return s / cnt;
+    });
+    const elevs = new Array(points.length);
+    elevs[0] = Math.round(sm[0]);
+    for (let i = 1; i < points.length; i++) {
+      elevs[i] = Math.min(elevs[i - 1], Math.round(sm[i]));
+    }
+    elevs[points.length - 1] = Math.min(elevs[points.length - 2], Math.round(minZ));
+
+    let lenM = 0;
+    for (let i = 1; i < points.length; i++) {
+      lenM += Math.hypot(points[i].r - points[i - 1].r, points[i].c - points[i - 1].c) * (cellMeters || 200);
+    }
+    return { points, elevs, lenKm: Math.max(1, lenM / 1000) };
+  }
   const BASE_RASTER_URL = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/rasters';
   const RASTER_URLS = {
     cob25:   `${BASE_RASTER_URL}/Cob25m_WGS84.tif`,
@@ -713,11 +834,18 @@
       }
     }
 
-    const smoothElevs = valleyPath.map((pt, i) => {
-      let s = 0, n = 0;
-      for (let k = Math.max(0, i - 1); k <= Math.min(valleyPath.length - 1, i + 1); k++) { s += valleyPath[k].z; n++; }
-      return Math.round(s / n);
-    });
+    const hydroStem = buildHydroMainStem(insideMask, elevGrid, rows, cols, cellMeters);
+    const longProfPoints = (hydroStem && hydroStem.points.length >= 4) ? hydroStem.points : valleyPath;
+    const longProfLenKm = (hydroStem && hydroStem.lenKm) ? hydroStem.lenKm : null;
+    const smoothElevs = (hydroStem && hydroStem.elevs.length >= 4) ? hydroStem.elevs : (() => {
+      const raw = valleyPath.map((pt, i) => {
+        let s = 0, n = 0;
+        for (let k = Math.max(0, i - 1); k <= Math.min(valleyPath.length - 1, i + 1); k++) { s += valleyPath[k].z; n++; }
+        return Math.round(s / n);
+      });
+      for (let i = 1; i < raw.length; i++) raw[i] = Math.min(raw[i - 1], raw[i]);
+      return raw;
+    })();
 
     // Acuífero aluvial real
     const aqMask = Array.from({ length: rows }, () => new Array(cols).fill(0));

@@ -1503,8 +1503,8 @@
     ctx.fillText(`${pMaxZ}m`, 8, py + 10);
     ctx.fillText(`${Math.round((pMaxZ + pMinZ) / 2)}m`, 8, py + ph * 0.5 + 3);
     ctx.fillText(`${pMinZ}m`, 8, py + ph - 2);
-    const lenKm = (15 * Math.sqrt(areaRatio())).toFixed(0);
-    const srcTag = realBioMeta ? `DEM Real (Cabecera→Desemb.) · PPAM ${Math.round(clim.annualRainMm)}mm/a` : clim.ensoLabel;
+    const lenKm = (lp && lp.lenKm) ? lp.lenKm.toFixed(0) : (15 * Math.sqrt(areaRatio())).toFixed(0);
+    const srcTag = realBioMeta ? `Cauce Principal DEM (Cabecera→Desemb.) · PPAM ${Math.round(clim.annualRainMm)}mm/a` : clim.ensoLabel;
     ctx.fillText(`Perfil (${lenKm} km) · ${srcTag} · N.Freático -${s.waterTableDepth.toFixed(1)}m · PM2.5: ${s.mob.pm25UgM3.toFixed(1)} µg/m³`, px + 6, py + 10);
 
     ctx.beginPath();
@@ -1730,6 +1730,7 @@
     ], ghostHistory ? [{ vals: ghostHistory.map(d => d.isti / 100), color: '#fde68a', label: 'Congelado A' }] : []);
     setTxt('lblHealthChart', `ISTI ${s.isti.toFixed(0)} · B ${s.forestPct.toFixed(0)}%`);
   }
+  window.STIRenderCharts = renderMultiCharts;
 
   // ================= PIRÁMIDE ETARIA, BARRIL LIEBIG Y LLUVIA REAL =================
   function renderPyramid() {
