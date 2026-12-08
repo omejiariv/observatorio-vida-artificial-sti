@@ -260,11 +260,11 @@
 
   function exportAuditPdf(rows, rSum, basinName) {
     const trs = rows.slice(0, 250).map(r => (
-      '<tr><td><strong>' + txt(r.usuario, 'No Registrado') + '</strong><br/><span style="color:#64748b;font-size:9.5px;">' + txt(r.expediente, '') + '</span></td>' +
-      '<td>' + txt(r.uso) + '</td>' +
+      '<tr style="border-bottom:1px solid rgba(148,163,184,0.16);"><td style="padding:6px;"><strong>' + txt(r.usuario, 'No Registrado') + '</strong><br/><span style="color:#64748b;font-size:9.5px;">' + txt(r.expediente, '') + '</span></td>' +
+      '<td style="padding:6px;">' + txt(r.uso) + '</td>' +
       '<td style="text-align:right;font-weight:700;">' + fLps(r.q_lps) + '</td>' +
-      '<td>' + txt(r.estado) + '</td>' +
-      '<td>' + txt(r.municipio) + '</td>' +
+      '<td style="padding:6px 8px;">' + txt(r.estado) + '</td>' +
+      '<td style="padding:6px;">' + txt(r.municipio) + '</td>' +
       '<td>' + txt(r.fuente) + '</td>' +
       '<td>' + txt(r.qa_clase, '') + ' · ' + txt(r.qa_motivo, '') + '</td></tr>'
     )).join('');
@@ -343,13 +343,13 @@
       }
       const trs = currentRows.slice(0, 120).map(r => {
         const qCol = r.qa_clase === 'cuarentena' ? '#f87171' : (r.qa_clase === 'archivado' ? '#94a3b8' : '#34d399');
-        return '<tr><td><strong>' + txt(r.usuario, 'No Registrado') + '</strong><div style="font-size:10px;color:#94a3b8;">' + txt(r.expediente, '') + '</div></td>' +
-          '<td>' + txt(r.uso) + '</td>' +
-          '<td style="text-align:right;font-weight:700;color:' + qCol + ';">' + fLps(r.q_lps) + '</td>' +
-          '<td>' + txt(r.estado) + '</td>' +
-          '<td>' + txt(r.municipio) + '</td>' +
-          '<td style="font-size:10.5px;">' + txt(r.fuente) + '</td>' +
-          '<td style="font-size:10px;color:#cbd5e1;">' + txt(r.qa_motivo, r.qa_clase) + '</td></tr>';
+        return '<tr style="border-bottom:1px solid rgba(148,163,184,0.16);"><td style="padding:6px;"><strong>' + txt(r.usuario, 'No Registrado') + '</strong><div style="font-size:10px;color:#94a3b8;">' + txt(r.expediente, '') + '</div></td>' +
+          '<td style="padding:6px;">' + txt(r.uso) + '</td>' +
+          '<td style="padding:6px 16px 6px 6px;text-align:right;font-weight:700;white-space:nowrap;color:' + qCol + ';">' + fLps(r.q_lps) + '</td>' +
+          '<td style="padding:6px 8px;">' + txt(r.estado) + '</td>' +
+          '<td style="padding:6px;">' + txt(r.municipio) + '</td>' +
+          '<td style="padding:6px;font-size:10.5px;">' + txt(r.fuente) + '</td>' +
+          '<td style="padding:6px;font-size:10px;color:#cbd5e1;">' + txt(r.qa_motivo, r.qa_clase) + '</td></tr>';
       }).join('') || '<tr><td colspan="7" style="text-align:center;padding:14px;color:#94a3b8;">Sin concesiones en esta categoría dentro del Top 600 cargado.</td></tr>';
 
       bodyHtml = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;">' +
