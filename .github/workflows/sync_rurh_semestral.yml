@@ -1,0 +1,28 @@
+name: Sincronizacion Semestral RURH Antioquia (SIRH + CAR)
+
+on:
+  schedule:
+    # 1 de enero y 1 de julio a las 06:00 UTC (01:00 COT)
+    - cron: "0 6 1 1,7 *"
+  workflow_dispatch:
+
+jobs:
+  sync-rurh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar pyproj
+        run: pip install pyproj
+
+      - name: Ejecutar ETL RURH/SIRH Antioquia hacia Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python scripts/etl_rurh_antioquia.py
