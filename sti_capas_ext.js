@@ -93,6 +93,10 @@
       p_geojson: payload.feature.geometry,
       p_area_km2: Number(payload.area_km2) || 50
     });
+      if (res && window.STIRurhQA && window.STIRurhQA.applyRurhQAAndEpm) {
+        const _ab = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : payload;
+        window.STIRurhQA.applyRurhQAAndEpm(res, _ab);
+      }
     extData = res || null;
     selectedStationId = null;
     updateExtUI();
@@ -650,8 +654,17 @@
     const rBox = document.getElementById('stiRurhSummary');
     if (rBox) {
       if (extData && rSum.total_registros > 0) {
+        if (window.STIRurhQA && window.STIRurhQA.applyRurhQAAndEpm) {
+          const _ab2 = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : null;
+          window.STIRurhQA.applyRurhQAAndEpm(extData, _ab2);
+        }
         rBox.style.display = 'block';
-        rBox.innerHTML = `Presión RURH en cuenca: <strong style="color:#f9a8d4;">${Number(rSum.q_total_m3s).toFixed(3)} m³/s</strong> (${Number(rSum.q_total_lps).toLocaleString('es-CO')} L/s · ${Number(rSum.total_registros).toLocaleString('es-CO')} conc.)`;
+        if (window.STIRurhQA && window.STIRurhQA.renderSummaryBoxHTML) {
+          rBox.innerHTML = window.STIRurhQA.renderSummaryBoxHTML(rSum);
+          window.STIRurhQA.bindSummaryControls();
+        } else {
+          rBox.innerHTML = `Presión RURH en cuenca: <strong style="color:#f9a8d4;">${Number(rSum.q_total_m3s).toFixed(3)} m³/s</strong> (${Number(rSum.q_total_lps).toLocaleString('es-CO')} L/s · ${Number(rSum.total_registros).toLocaleString('es-CO')} conc.)`;
+        }
       } else {
         rBox.style.display = 'none';
       }
@@ -804,6 +817,7 @@
     hookSupabase();
     injectCabinControls();
     window.STICapasExt = {
+    refreshUI: updateExtUI,
       getData: () => extData,
       getVisibility: () => ({ ...extVis }),
       openStation: openStationPanel,
