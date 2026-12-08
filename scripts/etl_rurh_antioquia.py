@@ -58,14 +58,25 @@ def parse_date_iso(val):
     s = str(val).strip()
     if not s or s.lower() in ("null", "none", "nan", "sin dato", "sin informacion"):
         return None
+    cand = None
     m = re.match(r"^(\d{4}-\d{2}-\d{2})", s)
     if m:
-        return m.group(1)
-    for fmt in ("%Y %b %d %I:%M:%S %p", "%d/%m/%Y", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
-        except Exception:
-            pass
+        cand = m.group(1)
+    else:
+        for fmt in ("%Y %b %d %I:%M:%S %p", "%d/%m/%Y", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S"):
+            try:
+                cand = datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+                break
+            except Exception:
+                pass
+    if not cand:
+        return None
+    try:
+        dt = datetime.strptime(cand, "%Y-%m-%d").date()
+        if 1950 <= dt.year <= 2150:
+            return dt.isoformat()
+    except Exception:
+        pass
     return None
 
 
