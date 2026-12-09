@@ -472,7 +472,7 @@ def supabase_post_json(supa_url, svc_key, path, payload):
     }
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(endpoint, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=90) as r:
+    with urllib.request.urlopen(req, timeout=150) as r:
         return r.read().decode("utf-8", errors="replace")
 
 
@@ -549,6 +549,9 @@ def main():
         "estado": "OK",
         "detalle": "Sincronizacion semestral automatica Antioquia (4 autoridades territoriales + ANLA)",
     })
+    print("    -> Ejecutando cruce espacial PostGIS (sync_rurh_cuencas_y_presiones)...")
+    rpc_res = supabase_post_json(supa_url, svc_key, "/rest/v1/rpc/sync_rurh_cuencas_y_presiones", {})
+    print(f"    -> PostGIS OK: {rpc_res}")
     print("\n=== SINCRONIZACION RURH ANTIOQUIA COMPLETADA CON EXITO ===")
 
 

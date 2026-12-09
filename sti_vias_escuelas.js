@@ -26,6 +26,8 @@
   let selectedSchool = null;
   let modalEl = null;
   let modalTab = 'basin';
+  let lastGrid = null, lastCols = 0, lastRows = 0;
+  let modalPollTimer = null;
   let modalQuery = '';
   let modalZone = 'ALL';
 
@@ -682,10 +684,32 @@
     if (win) { win.document.write(html); win.document.close(); }
   }
 
+  function setGrid(ab, grid, cols, rows) {
+    if (grid) { lastGrid = grid; lastCols = cols || 0; lastRows = rows || 0; }
+    if (ab && lastGrid) {
+      const id = ab.codigo || ab.nombre || '';
+      const vKey = `${id}|${lastCols}x${lastRows}|${allVias.length}`;
+      const eKey = `${id}|${lastCols}x${lastRows}|${allEscGeo.length}`;
+      if (viasLoaded && vKey !== viasCacheKey) filterViasForBasin(ab, lastGrid, lastCols, lastRows);
+      if (escLoaded && eKey !== escCacheKey) filterEscuelasForBasin(ab, lastGrid, lastCols, lastRows);
+    }
+  }
+
   function openModal(tab) {
     if (tab) modalTab = tab;
     if (!escLoaded && !escLoading) ensureEscuelasLoaded();
-    if (!viasLoaded && !viasLoading && modalTab === 'vias') ensureViasLoaded();
+    if (!viasLoaded && !viasLoading) ensureViasLoaded();
+    const abNow = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : null;
+    if (abNow) {
+      if (viasLoaded) filterViasForBasin(abNow, lastGrid, lastCols, lastRows);
+      if (escLoaded) filterEscuelasForBasin(abNow, lastGrid, lastCols, lastRows);
+    }
+    if (modalPollTimer) { clearTimeout(modalPollTimer); modalPollTimer = null; }
+    if (escLoading || viasLoading) {
+      modalPollTimer = setTimeout(() => {
+        if (modalEl && modalEl.style.display === 'flex') openModal();
+      }, 650);
+    }
 
     if (!modalEl) {
       modalEl = document.createElement('div');
@@ -727,7 +751,7 @@
           </div>
         </div>
         <div style="background:#070e1d;border:1px solid rgba(56,189,248,0.25);border-radius:8px;padding:12px;margin-top:10px;">
-          <div style="font-size:10.5px;color:#94a3b8;text-transform:uppercase;margin-bottom:8px;">Distribución por categoría vial en ${viasBasin.basinName}</div>
+          <div style="font-size:10.5px;color:#94a3b8;text-transform:uppercase;margin-bottom:8px;">Distribución por categoría vial en ${viasBasin.basinName || (abNow && (abNow.nombre || abNow.codigo)) || 'la cuenca activa'}</div>
           ${catBars}
         </div>`;
     } else {
@@ -786,7 +810,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(52,211,153,0.3);padding-bottom:8px;">
           <div>
             <strong style="font-size:14.5px;color:#6ee7b7;">🏫 Infraestructura Educativa y 🛣️ Red Vial de Antioquia (v6.6)</strong>
-            <div style="font-size:11px;color:#94a3b8;">Cuenca activa: <strong style="color:#e2e8f0;">${escBasin.basinName}</strong> · Sedes rurales GIS: ${allEscGeo.length.toLocaleString('es-CO')} · Catálogo CSV Antioquia: ${allEscCsv.length.toLocaleString('es-CO')}</div>
+            <div style="font-size:11px;color:#94a3b8;">Cuenca activa: <strong style="color:#e2e8f0;">${(abNow && (abNow.nombre || abNow.codigo)) || viasBasin.basinName || escBasin.basinName || 'Sin cuenca real'}</strong> · Sedes rurales GIS: ${allEscGeo.length.toLocaleString('es-CO')} · Catálogo CSV Antioquia: ${allEscCsv.length.toLocaleString('es-CO')}</div>
           </div>
           <button type="button" id="btnVeClose" class="btn sm">Cerrar ✕</button>
         </div>
@@ -849,6 +873,7 @@
       renderEscuelasTab,
       handleCanvasClick,
       getLegendHTML,
+      setGrid,
       openModal,
       getStats: () => ({ vias: viasBasin, escuelas: escBasin })
     };

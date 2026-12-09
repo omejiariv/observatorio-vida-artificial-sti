@@ -1384,6 +1384,9 @@
     }
 
     // Pestañas seleccionables: Escuelas Rurales y Red Vial (v6.6.1)
+    if (window.STIViasEscuelas && window.STIViasEscuelas.setGrid) {
+      window.STIViasEscuelas.setGrid(Supa ? Supa.getActiveBasin() : null, stiGrid, SCOLS, SROWS);
+    }
     if (stiView === 'vias' && window.STIViasEscuelas && window.STIViasEscuelas.renderViasTab) {
       window.STIViasEscuelas.renderViasTab(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
       if (Supa && Supa.getActiveBasin() && Supa.renderContour) Supa.renderContour(ctx, ox, oy, mapW, mapH);
