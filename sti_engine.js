@@ -1603,16 +1603,22 @@
       }
       if (hasReal) {
         if (rw.total > 0) {
+          const autLabel = (k) => {
+            if (k.includes('AMVA')) return 'Morado: AMVA';
+            if (k.includes('CORPOURABA')) return 'Naranja: Corpouraba';
+            if (k.includes('CORANTIOQUIA')) return 'Cian: Corant.';
+            return `Verde: ${k}`;
+          };
           const autParts = Object.entries(rw.by_aut || {})
             .sort((a, b) => b[1] - a[1])
-            .map(([k, v]) => `${k.replace('CORANTIOQUIA', 'CORANT').replace('CORPOURABA', 'URABA')}: ${v}`)
+            .map(([k, v]) => `${autLabel(k)} (${v})`)
             .join(' · ');
           ctx.fillStyle = '#d8b4fe';
           ctx.font = 'bold 9.5px system-ui';
           ctx.fillText(`Pozos reales RURH: ${rw.vigentes} vig. (${rw.total} tot.) · Q=${rw.q_lps.toFixed(1)} L/s`, bx + 8, by + 44);
           ctx.fillStyle = '#cbd5e1';
           ctx.font = '9px system-ui';
-          ctx.fillText(`Morado: AMVA · Naranja: Uraba · Cian: Corant. (${autParts})`, bx + 8, by + 57);
+          ctx.fillText(autParts || 'Sin pozos vigentes en la cuenca', bx + 8, by + 57);
         } else {
           ctx.fillStyle = '#fca5a5';
           ctx.font = '9px system-ui';
