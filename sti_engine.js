@@ -1346,22 +1346,48 @@
           const localDD = dd ? dd[r][c] : 0;
           const ddNorm = Math.min(1, localDD / Math.max(0.4, aqThick * 0.85));
           if (stiView === 'aquifer') {
-            if (ddNorm > 0.08) {
-              const R = Math.round(56 + ddNorm * 192);
-              const G = Math.round(189 - ddNorm * 125);
-              const B = Math.round(248 - ddNorm * 185);
-              ctx.fillStyle = `rgba(${R},${G},${B},0.78)`;
+            const distRiv = Math.abs(r - (riverRows[c] ?? Math.floor(SROWS / 2)));
+            const isAlluvial = (v === 6) || (distRiv <= 4) || (v === 4 && distRiv <= 9);
+            const zLoc = (realElevGrid && realElevGrid[r]) ? realElevGrid[r][c] : (profileElev[c] || 1500);
+            const zBand = Math.floor((zLoc - minZ) / Math.max(25, (maxZ - minZ) / 8));
+            const isIso = ((r + c) % 2 === 0) && (r > 0 && realElevGrid && realElevGrid[r - 1] && Math.floor((realElevGrid[r - 1][c] - minZ) / Math.max(25, (maxZ - minZ) / 8)) !== zBand);
+
+            if (s.aqPct < 35 || ddNorm > 0.55) {
+              // Zona critica de sobreexplotacion
+              const aCrit = 0.58 + Math.min(0.32, ddNorm * 0.35);
+              ctx.fillStyle = `rgba(239, 68, 68, ${aCrit.toFixed(2)})`;
+            } else if (ddNorm > 0.05) {
+              // Cono de abatimiento por bombeo (ambar -> naranja)
+              const t = Math.min(1, (ddNorm - 0.05) / 0.50);
+              const R = Math.round(245 + t * 10);
+              const G = Math.round(195 - t * 105);
+              const B = Math.round(45 - t * 30);
+              ctx.fillStyle = `rgba(${R},${G},${B},0.84)`;
+            } else if (isAlluvial) {
+              // Nivel freatico somero y corredor de recarga aluvial
+              const aRec = 0.52 + (s.aqPct / 100) * 0.34;
+              ctx.fillStyle = `rgba(20, 184, 166, ${aRec.toFixed(2)})`;
             } else {
-              const alpha = 0.34 + (s.aqPct / 100) * 0.42;
-              ctx.fillStyle = s.aqPct < 35 ? `rgba(248,113,113,${alpha.toFixed(2)})` : `rgba(56,189,248,${alpha.toFixed(2)})`;
+              // Acuifero libre / zona saturada con gradiente piezometrico
+              const grad = Math.max(0, Math.min(1, 1 - (zLoc - minZ) / Math.max(80, maxZ - minZ)));
+              const aSat = 0.38 + (s.aqPct / 100) * 0.34 + grad * 0.14;
+              ctx.fillStyle = `rgba(14, 116, 184, ${Math.min(0.86, aSat).toFixed(2)})`;
             }
-            ctx.fillRect(x, y, cw, ch);
+            ctx.fillRect(x, y, cw + 0.25, ch + 0.25);
+            if (isIso && ddNorm <= 0.05) {
+              ctx.fillStyle = 'rgba(186, 230, 253, 0.32)';
+              ctx.fillRect(x, y, cw + 0.25, ch + 0.25);
+            }
           } else {
             ctx.fillStyle = ddNorm > 0.25
               ? `rgba(251, 191, 36, ${(0.18 + ddNorm * 0.35).toFixed(2)})`
               : (s.aqPct < 35 ? 'rgba(248,113,113,0.18)' : 'rgba(56,189,248,0.14)');
             ctx.fillRect(x, y, cw, ch);
           }
+        } else if (stiView === 'aquifer') {
+          // Zonas de recarga de ladera fuera del acuifero aluvial
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+          ctx.fillRect(x, y, cw + 0.2, ch + 0.2);
         }
       }
     }
@@ -1431,17 +1457,56 @@
       ctx.fillText(`Embalse (${infraCfg.embalseUse.slice(0, 4)}) ${s.embRes.embalsePct.toFixed(0)}%`, Math.min(660, ex + 9), ey - 5);
     }
 
-    // Pozos
+    // Pozos + anillos de cono de abatimiento y HUD en vista Acuifero
     wells.forEach((w, idx) => {
       const wx = ox + (w.c + 0.5) * cw, wy = oy + (w.r + 0.5) * ch;
       const onAq = aqMask[w.r] && aqMask[w.r][w.c] === 1;
+      const locDD = (dd && dd[w.r]) ? (dd[w.r][w.c] || 0) : 0;
+      if (stiView === 'aquifer' && onAq) {
+        const radBase = Math.max(12, Math.min(46, 12 + Math.sqrt(Math.max(10, w.qM3d || wellQDefault)) * 1.4));
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = locDD > aqThick * 0.5 ? 'rgba(239,68,68,0.85)' : 'rgba(251,191,36,0.82)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(wx, wy, radBase, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(253,224,71,0.45)';
+        ctx.beginPath(); ctx.arc(wx, wy, radBase * 1.75, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = onAq ? '#06b6d4' : '#f87171';
-      ctx.beginPath(); ctx.arc(wx, wy, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx, wy, 1.8, 0, Math.PI * 2); ctx.fill();
-      ctx.font = 'bold 8.5px monospace'; ctx.fillStyle = '#cffafe';
-      ctx.fillText(`P${idx + 1}`, Math.min(765, wx + 6), wy + 3);
+      ctx.beginPath(); ctx.arc(wx, wy, stiView === 'aquifer' ? 6.2 : 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx, wy, 2.0, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 9px monospace'; ctx.fillStyle = '#cffafe';
+      const wLbl = stiView === 'aquifer' ? `P${idx + 1} (${Math.round(w.qM3d || wellQDefault)} m3/d)` : `P${idx + 1}`;
+      ctx.fillText(wLbl, Math.min(720, wx + 8), wy + 3);
     });
+
+    if (stiView === 'aquifer') {
+      const hW = lastWellHydraulics || { actualExtractM3d: 0, maxDrawdown: 0, interferencePct: 0 };
+      const bx = ox + 10, by = oy + mapH - 58, bw = 315, bh = 50;
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 14, 28, 0.88)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = s.aqPct < 35 ? '#ef4444' : '#38bdf8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 10px system-ui';
+      ctx.fillText(`Hidrogeologia · Freatico: -${s.waterTableDepth.toFixed(1)} m · Sat: ${s.aqPct.toFixed(0)}%`, bx + 8, by + 15);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '9.5px system-ui';
+      if (wells.length > 0) {
+        ctx.fillText(`Pozos: ${wells.length} · Bombeo: ${Math.round(hW.actualExtractM3d)} m3/d · Abat. max: ${hW.maxDrawdown.toFixed(2)} m`, bx + 8, by + 30);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(`Interferencia: ${hW.interferencePct.toFixed(0)}% · Turquesa: recarga aluvial · Ambar/Rojo: cono`, bx + 8, by + 43);
+      } else {
+        ctx.fillText('Turquesa: recarga aluvial · Azul: acuifero libre · Lineas: isopiezas', bx + 8, by + 30);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText('Sin pozos aun: ve a pestana Acuif. -> + Ubicar Pozo y haz clic aqui', bx + 8, by + 43);
+      }
+      ctx.restore();
+    }
 
     // Marcadores
     const drawPin = (r, c, fill, label) => {
