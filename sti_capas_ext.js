@@ -412,19 +412,6 @@
     ctx.save();
 
     // 4. Concesiones RURH (Top 600 por caudal)
-    if (Array.isArray(extData.pozos_rurh) && extData.pozos_rurh.length) {
-      let bestW = null, bestWD = 9;
-      for (const w of extData.pozos_rurh) {
-        const d = Math.hypot(toX(w.lon) - px, toY(w.lat) - py);
-        if (d < bestWD) { bestWD = d; bestW = w; }
-      }
-      if (bestW) {
-        const qTxt = Number(bestW.q_lps || 0) > 0 ? ` · Q=${Number(bestW.q_lps).toFixed(2)} L/s` : '';
-        const expTxt = bestW.expediente ? ` · Exp: ${bestW.expediente}` : '';
-        hits.push(`<br/><span style="color:#c084fc;">Pozo RURH (${bestW.autoridad}):</span> <strong>${bestW.usuario || bestW.fuente || 'Captacion subterranea'}</strong> · ${bestW.fuente}${qTxt}${expTxt} · ${bestW.estado}`);
-      }
-    }
-
         if (extVis.rurh && Array.isArray(extData.concesiones_rurh)) {
       for (const c of extData.concesiones_rurh) {
         const x = toX(c.lon), y = toY(c.lat);
@@ -502,6 +489,19 @@
       }
       if (best) {
         hits.push(`<br/><span style="color:#fde047;">Estación:</span> <strong>${best.nombre}</strong> (ID ${best.id}${best.altitud ? `, ${Math.round(best.altitud)} m` : ''})`);
+      }
+    }
+
+    if (Array.isArray(extData.pozos_rurh) && extData.pozos_rurh.length) {
+      let bestW = null, bestWD = 9;
+      for (const w of extData.pozos_rurh) {
+        const d = Math.hypot(toX(w.lon) - px, toY(w.lat) - py);
+        if (d < bestWD) { bestWD = d; bestW = w; }
+      }
+      if (bestW) {
+        const qTxt = Number(bestW.q_lps || 0) > 0 ? ` · Q=${Number(bestW.q_lps).toFixed(2)} L/s` : '';
+        const expTxt = bestW.expediente ? ` · Exp: ${bestW.expediente}` : '';
+        hits.push(`<br/><span style="color:#c084fc;">Pozo RURH (${bestW.autoridad}):</span> <strong>${bestW.usuario || bestW.fuente || 'Captacion subterranea'}</strong> · ${bestW.fuente}${qTxt}${expTxt} · ${bestW.estado}`);
       }
     }
 
