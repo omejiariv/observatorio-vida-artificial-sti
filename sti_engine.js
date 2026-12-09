@@ -1236,12 +1236,45 @@
   }
 
   // ================= RENDERIZADO DEL MAPA + VISTAS DEM / PPAM / HOLDRIDGE =================
+  function ensureRealBasinAquiferMask(grid, mask, elevGrid, rRows, cols, rows) {
+    if (!grid || !mask || !rows || !cols) return;
+    let active = 0, aqCnt = 0;
+    let zMin = Infinity, zMax = -Infinity;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r] && grid[r][c] !== -2) {
+          active++;
+          if (mask[r] && mask[r][c] === 1) aqCnt++;
+          if (elevGrid && elevGrid[r] && Number.isFinite(elevGrid[r][c])) {
+            if (elevGrid[r][c] < zMin) zMin = elevGrid[r][c];
+            if (elevGrid[r][c] > zMax) zMax = elevGrid[r][c];
+          }
+        }
+      }
+    }
+    if (active === 0 || aqCnt >= active * 0.25) return;
+    const hasZ = Number.isFinite(zMin) && Number.isFinite(zMax) && (zMax - zMin) > 20;
+    const zCut = hasZ ? (zMin + (zMax - zMin) * 0.72) : Infinity;
+    for (let r = 0; r < rows; r++) {
+      if (!mask[r]) mask[r] = new Array(cols).fill(0);
+      for (let c = 0; c < cols; c++) {
+        if (!grid[r] || grid[r][c] === -2) { mask[r][c] = 0; continue; }
+        const distR = Math.abs(r - ((rRows && rRows[c] != null) ? rRows[c] : Math.floor(rows / 2)));
+        const z = (elevGrid && elevGrid[r] && Number.isFinite(elevGrid[r][c])) ? elevGrid[r][c] : zMin;
+        if (grid[r][c] === 6 || distR <= 10 || !hasZ || z <= zCut) {
+          mask[r][c] = 1;
+        }
+      }
+    }
+  }
+
   function renderMap() {
     const ctx = App.ctx;
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
     const cw = mapW / SCOLS, ch = mapH / SROWS;
     const s = lastSnapshot;
     const clim = s.clim;
+    if (stiView === 'aquifer') ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, riverRows, SCOLS, SROWS);
     const dd = (lastWellHydraulics && lastWellHydraulics.drawdown) ? lastWellHydraulics.drawdown : null;
 
     const minZ = realBioMeta ? realBioMeta.minElevM : Math.min(...profileElev);
@@ -1457,22 +1490,6 @@
       ctx.fillText(`Embalse (${infraCfg.embalseUse.slice(0, 4)}) ${s.embRes.embalsePct.toFixed(0)}%`, Math.min(660, ex + 9), ey - 5);
     }
 
-    // Pozos + anillos de cono de abatimiento y HUD en vista Acuifero
-    wells.forEach((w, idx) => {
-      const wx = ox + (w.c + 0.5) * cw, wy = oy + (w.r + 0.5) * ch;
-      const onAq = aqMask[w.r] && aqMask[w.r][w.c] === 1;
-      const locDD = (dd && dd[w.r]) ? (dd[w.r][w.c] || 0) : 0;
-      if (stiView === 'aquifer' && onAq) {
-        const radBase = Math.max(12, Math.min(46, 12 + Math.sqrt(Math.max(10, w.qM3d || wellQDefault)) * 1.4));
-        ctx.save();
-        ctx.setLineDash([4, 3]);
-        ctx.strokeStyle = locDD > aqThick * 0.5 ? 'rgba(239,68,68,0.85)' : 'rgba(251,191,36,0.82)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.arc(wx, wy, radBase, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = 'rgba(253,224,71,0.45)';
-        ctx.beginPath(); ctx.arc(wx, wy, radBase * 1.75, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      }
       ctx.fillStyle = onAq ? '#06b6d4' : '#f87171';
       ctx.beginPath(); ctx.arc(wx, wy, stiView === 'aquifer' ? 6.2 : 5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
@@ -1537,6 +1554,86 @@
     if (Supa && Supa.getActiveBasin()) {
       if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH);
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
+    }
+    // Capa superior de Hidrogeologia: conos de abatimiento, pozos profundos activos y HUD (encima de Hidrogeo)
+    if (stiView === 'aquifer' && wells.length > 0) {
+      ctx.save();
+      if (Supa && Supa.getActiveBasin() && Supa.clipToBasin) {
+        Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
+      }
+      wells.forEach((w) => {
+        const onAq = aqMask[w.r] && aqMask[w.r][w.c] === 1;
+        if (!onAq) return;
+        const wx = ox + (w.c + 0.5) * cw, wy = oy + (w.r + 0.5) * ch;
+        const qW = w.qM3d || wellQDefault;
+        const locDD = (dd && dd[w.r]) ? (dd[w.r][w.c] || 0) : 0;
+        const stress = Math.min(1, locDD / Math.max(0.4, aqThick * 0.75));
+        const radOuter = Math.max(22, Math.min(72, 18 + Math.sqrt(Math.max(20, qW)) * 1.55));
+        const grad = ctx.createRadialGradient(wx, wy, 2, wx, wy, radOuter);
+        if (stress > 0.55 || s.aqPct < 35) {
+          grad.addColorStop(0, 'rgba(239, 68, 68, 0.88)');
+          grad.addColorStop(0.42, 'rgba(249, 115, 22, 0.62)');
+          grad.addColorStop(0.75, 'rgba(250, 204, 21, 0.34)');
+          grad.addColorStop(1, 'rgba(250, 204, 21, 0.0)');
+        } else {
+          grad.addColorStop(0, 'rgba(249, 115, 22, 0.78)');
+          grad.addColorStop(0.45, 'rgba(251, 191, 36, 0.48)');
+          grad.addColorStop(1, 'rgba(251, 191, 36, 0.0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(wx, wy, radOuter, 0, Math.PI * 2); ctx.fill();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = stress > 0.55 ? 'rgba(254, 202, 202, 0.92)' : 'rgba(253, 224, 71, 0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(wx, wy, radOuter * 0.48, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.50)';
+        ctx.beginPath(); ctx.arc(wx, wy, radOuter * 0.85, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      });
+      ctx.restore();
+    }
+
+    wells.forEach((w, idx) => {
+      const wx = ox + (w.c + 0.5) * cw, wy = oy + (w.r + 0.5) * ch;
+      const onAq = aqMask[w.r] && aqMask[w.r][w.c] === 1;
+      const locDD = (dd && dd[w.r]) ? (dd[w.r][w.c] || 0) : 0;
+      const crit = locDD > aqThick * 0.65 || s.aqPct < 35;
+      ctx.fillStyle = !onAq ? '#f87171' : (crit ? '#ef4444' : '#06b6d4');
+      ctx.beginPath(); ctx.arc(wx, wy, stiView === 'aquifer' ? 6.5 : 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.0; ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx, wy, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 9.5px monospace';
+      ctx.fillStyle = '#020617';
+      const wLbl = stiView === 'aquifer' ? `P${idx + 1} (${Math.round(w.qM3d || wellQDefault)} m3/d)` : `P${idx + 1}`;
+      ctx.fillText(wLbl, Math.min(715, wx + 9), wy + 4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillText(wLbl, Math.min(714, wx + 8), wy + 3);
+    });
+
+    if (stiView === 'aquifer') {
+      const hW = lastWellHydraulics || { actualExtractM3d: 0, maxDrawdown: 0, interferencePct: 0 };
+      const bx = ox + 10, by = oy + mapH - 58, bw = 345, bh = 50;
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 14, 28, 0.90)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = s.aqPct < 35 || hW.maxDrawdown > aqThick * 0.55 ? '#ef4444' : '#38bdf8';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 10px system-ui';
+      ctx.fillText(`Hidrogeologia · Freatico: -${s.waterTableDepth.toFixed(1)} m · Sat: ${s.aqPct.toFixed(0)}%`, bx + 8, by + 15);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '9.5px system-ui';
+      if (wells.length > 0) {
+        ctx.fillText(`Pozos: ${wells.length} · Bombeo: ${Math.round(hW.actualExtractM3d)} m3/d · Abat. max: ${hW.maxDrawdown.toFixed(2)} m`, bx + 8, by + 30);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(`Interferencia: ${hW.interferencePct.toFixed(0)}% · Turquesa: recarga · Ambar/Rojo: cono/critico`, bx + 8, by + 43);
+      } else {
+        ctx.fillText('Turquesa: recarga aluvial · Azul: acuifero libre · Lineas: isopiezas', bx + 8, by + 30);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText('Sin pozos aun: ve a pestana Acuif. -> + Ubicar Pozo y haz clic aqui', bx + 8, by + 43);
+      }
+      ctx.restore();
     }
 
     // Perfiles Multicapa Interactivos (v5.5)
@@ -2011,16 +2108,27 @@
       }
     } else if (stiTool === 'well') {
       if (!isFirstClick) return;
+      ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, riverRows, SCOLS, SROWS);
       const existing = wells.findIndex(w => Math.hypot(w.r - r, w.c - c) <= 2.2);
       if (existing !== -1) {
         wells.splice(existing, 1);
         setInfo(`<strong>Pozo removido.</strong> Pozos activos: ${wells.length}.`);
       } else {
+        if (stiGrid[r] && stiGrid[r][c] !== -2) {
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const nr = r + dr, nc = c + dc;
+              if (nr >= 0 && nr < SROWS && nc >= 0 && nc < SCOLS && stiGrid[nr][nc] !== -2 && aqMask[nr]) {
+                aqMask[nr][nc] = 1;
+              }
+            }
+          }
+        }
         wells.push({ r, c, qM3d: wellQDefault });
-        const onAq = aqMask[r][c] === 1;
+        const onAq = aqMask[r] && aqMask[r][c] === 1;
         setInfo(onAq
-          ? `<strong>Pozo P${wells.length} perforado</strong> sobre el acuífero (${wellQDefault} m³/d).`
-          : `<strong>Pozo P${wells.length} fuera del acuífero</strong> (celda seca).`);
+          ? `<strong>Pozo P${wells.length} perforado</strong> sobre el acuifero (${wellQDefault} m3/d).`
+          : `<strong>Pozo P${wells.length} fuera de la cuenca</strong> (celda seca).`);
       }
     } else if (stiTool === 'paint') {
       for (let dr = -brushRadius; dr <= brushRadius; dr++) {
@@ -2047,6 +2155,7 @@
     }
 
     lastSnapshot = evaluateSystem(getClimateState(monthIndex), false);
+    updateWellStatsUI();
     App.render();
   }
 
@@ -2206,6 +2315,7 @@
           const tpl = Geo.rasterizeGeoJSON(parsed, SCOLS, SROWS);
           customGeoJSON = parsed;
           stiGrid = tpl.grid; aqMask = tpl.aqMask;
+          ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, tpl.riverRows || riverRows, SCOLS, SROWS);
           riverRows = tpl.riverRows; profileElev = tpl.profileElev;
           bocatoma = tpl.bocatoma; bridge = tpl.bridge; embalse = tpl.embalse;
           school = tpl.school; wells = tpl.wells || [];

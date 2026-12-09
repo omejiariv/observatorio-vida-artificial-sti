@@ -450,9 +450,9 @@
     const satB = Math.max(0.15, b * (aqPct / 100));    // espesor saturado actual
     const T = K * satB;                                // Transmisividad m²/día
     const cellM = Math.max(20, cellKm * 1000);         // metros por celda
-    // Radio de influencia en metros (acotado por K y T)
-    const R0 = Math.min(cellM * 14, Math.max(cellM * 2.2, 260 * Math.sqrt(K * b)));
-    const rWell = 0.25; // radio efectivo del pozo (m)
+    // Radio de influencia en metros (acotado por K, T y escala de celda)
+    const R0Base = Math.min(cellM * 18, Math.max(cellM * 5.5, 320 * Math.sqrt(K * Math.max(4, b))));
+    const rWell = Math.max(6, cellM * 0.14); // radio efectivo a escala de celda hidrogeologica (m)
 
     let totalReqM3d = 0;
     let actualExtractM3d = 0;
@@ -469,13 +469,15 @@
       if (!onAq) { dryWells++; perWellOwn.push(0); continue; }
 
       // Caudal máximo admisible antes de abatir el 85% del espesor saturado
-      const sMax = satB * 0.85;
-      const qSafe = (2 * Math.PI * T * sMax) / Math.max(1.5, Math.log(R0 / rWell));
+      const R0 = Math.min(cellM * 22, R0Base * Math.max(0.85, Math.min(2.2, Math.sqrt(qReq / 220))));
+      const sMax = satB * 0.88;
+      const qSafe = (2 * Math.PI * Math.max(T, 8) * Math.max(sMax, 2.5)) / Math.max(1.2, Math.log(R0 / rWell));
       const qEff = Math.min(qReq, qSafe);
       actualExtractM3d += qEff;
       if (qEff < qReq * 0.65) dryWells++;
 
-      const ownDD = (qEff / (2 * Math.PI * T)) * Math.log(R0 / rWell);
+      const Tvis = Math.max(T, 4.0);
+      const ownDD = Math.min(satB * 1.1, (qEff / (2 * Math.PI * Tvis)) * Math.log(R0 / rWell));
       perWellOwn.push(ownDD);
 
       const radCells = Math.ceil(R0 / cellM);
@@ -485,7 +487,7 @@
           if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || aqMask[nr][nc] !== 1) continue;
           const distM = Math.max(rWell, Math.hypot(dr, dc) * cellM);
           if (distM < R0) {
-            const s = (qEff / (2 * Math.PI * T)) * Math.log(R0 / distM);
+            const s = (qEff / (2 * Math.PI * Tvis)) * Math.log(R0 / distM);
             dd[nr][nc] = Math.min(satB * 1.15, dd[nr][nc] + s);
             if (dd[nr][nc] > maxDrawdown) maxDrawdown = dd[nr][nc];
           }
