@@ -1520,6 +1520,11 @@
       if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH);
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
     }
+    // Pozos subterraneos reales RURH (AMVA + CORPOURABA + CORANTIOQUIA) en vista Acuifero + Pozos
+    if (stiView === 'aquifer' && window.STICapasExt && window.STICapasExt.renderRealWells) {
+      window.STICapasExt.renderRealWells(ctx, ox, oy, mapW, mapH);
+    }
+
     // Capa superior de Hidrogeologia: conos de abatimiento, pozos profundos activos y HUD (encima de Hidrogeo)
     if (stiView === 'aquifer' && wells.length > 0) {
       ctx.save();
@@ -1577,7 +1582,9 @@
 
     if (stiView === 'aquifer') {
       const hW = lastWellHydraulics || { actualExtractM3d: 0, maxDrawdown: 0, interferencePct: 0 };
-      const bx = ox + 10, by = oy + mapH - 58, bw = 345, bh = 50;
+      const rw = (window.STICapasExt && window.STICapasExt.getRealWellsSummary) ? window.STICapasExt.getRealWellsSummary() : null;
+      const hasReal = !!(rw && (rw.total > 0 || rw.error));
+      const bx = ox + 10, bw = 405, bh = hasReal ? 64 : 50, by = oy + mapH - (bh + 8);
       ctx.save();
       ctx.fillStyle = 'rgba(6, 14, 28, 0.90)';
       ctx.fillRect(bx, by, bw, bh);
@@ -1590,13 +1597,30 @@
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '9.5px system-ui';
       if (wells.length > 0) {
-        ctx.fillText(`Pozos: ${wells.length} · Bombeo: ${Math.round(hW.actualExtractM3d)} m3/d · Abat. max: ${hW.maxDrawdown.toFixed(2)} m`, bx + 8, by + 30);
-        ctx.fillStyle = '#fde68a';
-        ctx.fillText(`Interferencia: ${hW.interferencePct.toFixed(0)}% · Turquesa: recarga · Ambar/Rojo: cono/critico`, bx + 8, by + 43);
+        ctx.fillText(`Simulados: ${wells.length} · Bombeo: ${Math.round(hW.actualExtractM3d)} m3/d · Abat. max: ${hW.maxDrawdown.toFixed(2)} m · Interf: ${hW.interferencePct.toFixed(0)}%`, bx + 8, by + 30);
       } else {
-        ctx.fillText('Turquesa: recarga aluvial · Azul: acuifero libre · Lineas: isopiezas', bx + 8, by + 30);
+        ctx.fillText('Turquesa: recarga aluvial · Azul: acuifero libre · + Ubicar Pozo (Acuif.)', bx + 8, by + 30);
+      }
+      if (hasReal) {
+        if (rw.total > 0) {
+          const autParts = Object.entries(rw.by_aut || {})
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => `${k.replace('CORANTIOQUIA', 'CORANT').replace('CORPOURABA', 'URABA')}: ${v}`)
+            .join(' · ');
+          ctx.fillStyle = '#d8b4fe';
+          ctx.font = 'bold 9.5px system-ui';
+          ctx.fillText(`Pozos reales RURH: ${rw.vigentes} vig. (${rw.total} tot.) · Q=${rw.q_lps.toFixed(1)} L/s`, bx + 8, by + 44);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '9px system-ui';
+          ctx.fillText(`Morado: AMVA · Naranja: Uraba · Cian: Corant. (${autParts})`, bx + 8, by + 57);
+        } else {
+          ctx.fillStyle = '#fca5a5';
+          ctx.font = '9px system-ui';
+          ctx.fillText(`Pozos RURH: ${rw.error}`, bx + 8, by + 44);
+        }
+      } else {
         ctx.fillStyle = '#fbbf24';
-        ctx.fillText('Sin pozos aun: ve a pestana Acuif. -> + Ubicar Pozo y haz clic aqui', bx + 8, by + 43);
+        ctx.fillText('Sin pozos simulados aun: pestana Acuif. -> + Ubicar Pozo y clic en mapa', bx + 8, by + 43);
       }
       ctx.restore();
     }

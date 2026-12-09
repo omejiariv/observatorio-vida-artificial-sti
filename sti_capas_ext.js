@@ -83,20 +83,197 @@
     return res.json();
   }
 
+
+  // ================= POZOS SUBTERRANEOS REALES RURH (AMVA + CORPOURABA + CORANTIOQUIA) =================
+  function geomBbox(geom) {
+    let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    const walk = coords => {
+      if (!Array.isArray(coords) || !coords.length) return;
+      if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+        const lo = coords[0], la = coords[1];
+        if (lo < minLon) minLon = lo;
+        if (lo > maxLon) maxLon = lo;
+        if (la < minLat) minLat = la;
+        if (la > maxLat) maxLat = la;
+        return;
+      }
+      for (const c of coords) walk(c);
+    };
+    if (geom) {
+      if (geom.type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
+        geom.geometries.forEach(g => { if (g && g.coordinates) walk(g.coordinates); });
+      } else if (geom.coordinates) {
+        walk(geom.coordinates);
+      }
+    }
+    if (!Number.isFinite(minLon)) return null;
+    return { minLon, maxLon, minLat, maxLat };
+  }
+
+  function isWellActive(w) {
+    if (w && w.es_vigente === false) return false;
+    const est = String((w && w.estado) || '').toLowerCase();
+    return !/(archiv|vencid|inactiv|abandon|sellad)/.test(est);
+  }
+
+  function wellAuthColor(aut, active) {
+    if (!active) return '#94a3b8';
+    const a = String(aut || '').toUpperCase();
+    if (a.includes('AMVA')) return '#c084fc';
+    if (a.includes('CORPOURABA')) return '#fb923c';
+    if (a.includes('CORANTIOQUIA')) return '#38bdf8';
+    return '#34d399';
+  }
+
+  async function fetchRealWellsForBasin(payload) {
+    const empty = { rows: [], resumen: { total: 0, vigentes: 0, q_lps: 0, by_aut: {}, error: null } };
+    const Supa = window.STISupabase;
+    const key = Supa && Supa.getApiKey ? Supa.getApiKey() : '';
+    const geom = payload && payload.feature && payload.feature.geometry;
+    if (!Supa || !key || !geom) return empty;
+
+    const bb = geomBbox(geom);
+    if (!bb) return empty;
+    const pad = 0.002;
+    const headers = { 'apikey': key, 'Accept': 'application/json' };
+    if (key.startsWith('eyJ')) headers['Authorization'] = `Bearer ${key}`;
+
+    const selectCols = 'autoridad,expediente,estado,es_vigente,usuario,municipio,fuente,uso_principal,q_lps,lon,lat';
+    const tables = ['vw_sihcli_rurh_concesiones', 'rurh_concesiones_maestra'];
+    let raw = [];
+    let lastErr = null;
+
+    for (const tbl of tables) {
+      raw = [];
+      lastErr = null;
+      let okTable = true;
+      for (let page = 0; page < 3; page++) {
+        const offset = page * 1000;
+        const url = `${Supa.SUPABASE_URL}/rest/v1/${tbl}?select=${selectCols}`
+          + `&tipo_recurso=ilike.*subterr*`
+          + `&lon=gte.${(bb.minLon - pad).toFixed(5)}&lon=lte.${(bb.maxLon + pad).toFixed(5)}`
+          + `&lat=gte.${(bb.minLat - pad).toFixed(5)}&lat=lte.${(bb.maxLat + pad).toFixed(5)}`
+          + `&order=q_lps.desc&limit=1000&offset=${offset}`;
+        try {
+          const r = await fetch(url, { headers });
+          if (!r.ok) {
+            lastErr = `HTTP ${r.status} (${tbl})`;
+            okTable = false;
+            break;
+          }
+          const batch = await r.json();
+          if (!Array.isArray(batch) || !batch.length) break;
+          raw.push(...batch);
+          if (batch.length < 1000) break;
+        } catch (err) {
+          lastErr = String(err && err.message ? err.message : err);
+          okTable = false;
+          break;
+        }
+      }
+      if (okTable) break;
+    }
+
+    const inside = [];
+    const by_aut = {};
+    let vigentes = 0;
+    let q_lps = 0;
+    for (const w of raw) {
+      const lo = Number(w.lon), la = Number(w.lat);
+      if (!Number.isFinite(lo) || !Number.isFinite(la)) continue;
+      if (!pointInGeom(lo, la, geom)) continue;
+      const act = isWellActive(w);
+      const q = Math.max(0, Number(w.q_lps) || 0);
+      const aut = String(w.autoridad || 'CAR').toUpperCase();
+      inside.push({
+        autoridad: aut,
+        expediente: w.expediente || '',
+        estado: w.estado || 'Vigente',
+        es_vigente: act,
+        usuario: w.usuario || '',
+        municipio: w.municipio || '',
+        fuente: w.fuente || 'Subterranea',
+        uso_principal: w.uso_principal || 'No especificado',
+        q_lps: q,
+        lon: lo,
+        lat: la
+      });
+      if (act) {
+        vigentes++;
+        q_lps += q;
+        by_aut[aut] = (by_aut[aut] || 0) + 1;
+      }
+    }
+    return {
+      rows: inside,
+      resumen: {
+        total: inside.length,
+        vigentes,
+        q_lps: Number(q_lps.toFixed(2)),
+        by_aut,
+        error: inside.length === 0 ? lastErr : null
+      }
+    };
+  }
+
+  function renderRealWells(ctx, ox, oy, mapW, mapH) {
+    const Supa = window.STISupabase;
+    const ab = Supa && Supa.getActiveBasin();
+    if (!ab || !ab.viewport || !extData || !Array.isArray(extData.pozos_rurh) || !extData.pozos_rurh.length) return;
+
+    const vp = ab.viewport;
+    const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
+    const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;
+
+    ctx.save();
+    if (Supa.clipToBasin) Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
+
+    for (let pass = 0; pass < 2; pass++) {
+      const wantAct = pass === 1;
+      for (const w of extData.pozos_rurh) {
+        const act = w.es_vigente !== false;
+        if (act !== wantAct) continue;
+        const x = toX(w.lon), y = toY(w.lat);
+        if (x < ox - 4 || x > ox + mapW + 4 || y < oy - 4 || y > oy + mapH + 4) continue;
+        const q = Math.max(0, Number(w.q_lps) || 0);
+        const rad = act ? (q > 0 ? Math.min(5.6, 2.7 + Math.log10(q + 1) * 1.45) : 2.3) : 1.9;
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.fillStyle = wellAuthColor(w.autoridad, act);
+        ctx.globalAlpha = act ? 0.90 : 0.42;
+        ctx.fill();
+        ctx.globalAlpha = act ? 0.95 : 0.45;
+        ctx.strokeStyle = (act && q >= 1.0) ? '#ffffff' : '#090d16';
+        ctx.lineWidth = (act && q >= 1.0) ? 1.0 : 0.7;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   async function fetchExtLayers(payload) {
     if (!payload || !payload.feature || !payload.feature.geometry) {
       extData = null;
       updateExtUI();
       return null;
     }
-    const res = await callRPC('obs_cuenca_capas_ext', {
-      p_geojson: payload.feature.geometry,
-      p_area_km2: Number(payload.area_km2) || 50
-    });
-      if (res && window.STIRurhQA && window.STIRurhQA.applyRurhQAAndEpm) {
-        const _ab = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : payload;
-        window.STIRurhQA.applyRurhQAAndEpm(res, _ab);
-      }
+    const [rpcRes, wellsRes] = await Promise.allSettled([
+      callRPC('obs_cuenca_capas_ext', {
+        p_geojson: payload.feature.geometry,
+        p_area_km2: Number(payload.area_km2) || 50
+      }),
+      fetchRealWellsForBasin(payload)
+    ]);
+    if (rpcRes.status === 'rejected') throw rpcRes.reason;
+    const res = rpcRes.value;
+    if (res && wellsRes.status === 'fulfilled' && wellsRes.value) {
+      res.pozos_rurh = wellsRes.value.rows || [];
+      res.pozos_rurh_resumen = wellsRes.value.resumen || null;
+    }
+    if (res && window.STIRurhQA && window.STIRurhQA.applyRurhQAAndEpm) {
+      const _ab = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : payload;
+      window.STIRurhQA.applyRurhQAAndEpm(res, _ab);
+    }
     extData = res || null;
     selectedStationId = null;
     updateExtUI();
@@ -235,7 +412,20 @@
     ctx.save();
 
     // 4. Concesiones RURH (Top 600 por caudal)
-    if (extVis.rurh && Array.isArray(extData.concesiones_rurh)) {
+    if (Array.isArray(extData.pozos_rurh) && extData.pozos_rurh.length) {
+      let bestW = null, bestWD = 9;
+      for (const w of extData.pozos_rurh) {
+        const d = Math.hypot(toX(w.lon) - px, toY(w.lat) - py);
+        if (d < bestWD) { bestWD = d; bestW = w; }
+      }
+      if (bestW) {
+        const qTxt = Number(bestW.q_lps || 0) > 0 ? ` · Q=${Number(bestW.q_lps).toFixed(2)} L/s` : '';
+        const expTxt = bestW.expediente ? ` · Exp: ${bestW.expediente}` : '';
+        hits.push(`<br/><span style="color:#c084fc;">Pozo RURH (${bestW.autoridad}):</span> <strong>${bestW.usuario || bestW.fuente || 'Captacion subterranea'}</strong> · ${bestW.fuente}${qTxt}${expTxt} · ${bestW.estado}`);
+      }
+    }
+
+        if (extVis.rurh && Array.isArray(extData.concesiones_rurh)) {
       for (const c of extData.concesiones_rurh) {
         const x = toX(c.lon), y = toY(c.lat);
         if (x < ox || x > ox + mapW || y < oy || y > oy + mapH) continue;
@@ -819,6 +1009,8 @@
     window.STICapasExt = {
     refreshUI: updateExtUI,
       getData: () => extData,
+      renderRealWells,
+      getRealWellsSummary: () => (extData && extData.pozos_rurh_resumen) ? extData.pozos_rurh_resumen : null,
       getVisibility: () => ({ ...extVis }),
       openStation: openStationPanel,
       refresh: () => {
