@@ -12,6 +12,7 @@ import sys
 import time
 import urllib.error
 import urllib.parse
+import ssl
 import urllib.request
 from datetime import date, datetime, timezone
 
@@ -492,6 +493,348 @@ def summarize(rows, q_field):
     return {"total_registros": len(rows), "por_autoridad": by_aut, "por_qa": by_qa}
 
 
+
+# ==============================================================================
+# CONECTORES ADICIONALES: AMVA (ArcGIS REST oficial) + CORPOURABA SUBTERRANEAS
+# ==============================================================================
+AMVA_MPIO_CENTROIDS = [
+    ("MEDELLIN", -75.5812, 6.2442), ("BELLO", -75.5580, 6.3373),
+    ("ITAGUI", -75.6114, 6.1719), ("ENVIGADO", -75.5862, 6.1699),
+    ("SABANETA", -75.6166, 6.1515), ("LA ESTRELLA", -75.6431, 6.1576),
+    ("CALDAS", -75.6357, 6.0911), ("COPACABANA", -75.5089, 6.3463),
+    ("GIRARDOTA", -75.4483, 6.3776), ("BARBOSA", -75.3314, 6.4381),
+]
+
+URABA_MPIO_CENTROIDS = [
+    ("TURBO", -76.7282, 8.0926), ("APARTADO", -76.6259, 7.8830),
+    ("CAREPA", -76.6540, 7.7580), ("CHIGORODO", -76.6812, 7.6669),
+    ("MUTATA", -76.4362, 7.2440), ("NECOCLI", -76.7836, 8.4261),
+    ("SAN PEDRO DE URABA", -76.3767, 8.2752), ("ARBOLETES", -76.4269, 8.8506),
+    ("SAN JUAN DE URABA", -76.5297, 8.7592), ("MURINDO", -76.7530, 6.9840),
+    ("VIGIA DEL FUERTE", -76.8950, 6.5880),
+]
+
+def _fix_cp850(txt):
+    if not txt:
+        return ""
+    s = str(txt)
+    for bad, good in [("¢", "ó"), ("¡", "í"), ("§", "°"), ("£", "ú"), ("¤", "ñ"), ("¥", "Ñ"), ("‚", "é")]:
+        s = s.replace(bad, good)
+    return norm_text(s)
+
+def _nearest_mpio(lon, lat, centroids, fallback):
+    if lon is None or lat is None:
+        return fallback
+    best_m, best_d = fallback, 1e9
+    for m, cx, cy in centroids:
+        d = (lon - cx) ** 2 + (lat - cy) ** 2
+        if d < best_d:
+            best_d, best_m = d, m
+    return best_m
+
+def _map_uso_q(uso_txt, q_val):
+    u = str(uso_txt or "").upper()
+    qs = dict(q_dom=0.0, q_pec=0.0, q_agr=0.0, q_ind=0.0, q_ene=0.0, q_acu=0.0, q_min=0.0, q_otr=0.0)
+    if any(k in u for k in ("HUMANO", "DOMEST", "ACUEDUCT", "POTABLE")):
+        qs["q_dom"] = q_val
+        uso_p = "Domestico"
+    elif any(k in u for k in ("AGRIC", "RIEGO", "BANAN", "CULTIV")):
+        qs["q_agr"] = q_val
+        uso_p = "Agricola"
+    elif any(k in u for k in ("PECUAR", "GANAD", "PORCIC", "AVIC")):
+        qs["q_pec"] = q_val
+        uso_p = "Pecuario"
+    elif any(k in u for k in ("INDUST", "LAVAD", "COMERC", "SERVIC", "CONSTR")):
+        qs["q_ind"] = q_val
+        uso_p = "Industrial"
+    elif any(k in u for k in ("ENERG", "HIDROEL")):
+        qs["q_ene"] = q_val
+        uso_p = "Generacion de energia"
+    elif any(k in u for k in ("PISCIC", "ACUIC")):
+        qs["q_acu"] = q_val
+        uso_p = "Acuicultura"
+    elif any(k in u for k in ("MINER",)):
+        qs["q_min"] = q_val
+        uso_p = "Mineria"
+    else:
+        qs["q_otr"] = q_val
+        uso_p = norm_text(uso_txt, "No especificado") or "No especificado"
+    return uso_p, qs
+
+def arcgis_fetch_all(lyr_url, max_pages=6, timeout=30):
+    ctx = ssl._create_unverified_context()
+    feats = []
+    offset = 0
+    for _ in range(max_pages):
+        params = urllib.parse.urlencode({
+            "where": "1=1",
+            "outFields": "*",
+            "outSR": "4326",
+            "resultOffset": offset,
+            "resultRecordCount": 1000,
+            "f": "pjson",
+        })
+        req = urllib.request.Request(
+            f"{lyr_url}/query?{params}",
+            headers={"User-Agent": "SIHCLI-POTER-ETL/2.0"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            data = json.loads(r.read().decode("utf-8", errors="replace"))
+        batch = data.get("features", [])
+        if not batch:
+            break
+        feats.extend(batch)
+        if len(batch) < 1000:
+            break
+        offset += 1000
+    return feats
+
+def process_corpouraba_bi4c(raw_rows, lote):
+    out = {}
+    for r in raw_rows:
+        lon = to_float(r.get("x"), None)
+        lat = to_float(r.get("y"), None)
+        if not in_antioquia(lon, lat):
+            lon, lat = None, None
+        exp = norm_text(r.get("expediente"))
+        id_cap = norm_text(r.get("id_captaci") or r.get("fid"))
+        nombre_cap = norm_text(r.get("nombre_cap"), "Pozo Uraba")
+        prof = to_float(r.get("profundida"), None)
+        fuente_txt = f"{nombre_cap} (Prof {prof:.0f}m)" if prof and prof > 0 else nombre_cap
+        q_tot = to_float(r.get("caudal_oto"), 0.0)
+        uso_raw = norm_text(r.get("uso"), "Agricola")
+        uso_p, qs = _map_uso_q(uso_raw, q_tot)
+
+        v_ini = parse_date_iso(r.get("fecha_acto") or r.get("fecha_soli"))
+        v_fin = parse_date_iso(r.get("fecha_fina"))
+        vigente = (not v_fin) or (v_fin >= TODAY.isoformat())
+        estado = "Vigente" if vigente else "Vencida"
+
+        mpio = None
+        nc_up = nombre_cap.upper()
+        for m_name, _, _ in URABA_MPIO_CENTROIDS:
+            if m_name in nc_up:
+                mpio = m_name
+                break
+        if not mpio:
+            mpio = _nearest_mpio(lon, lat, URABA_MPIO_CENTROIDS, "URABA")
+
+        key = make_id("CORPOURABA_SUBT", exp, id_cap, round(lon, 4) if lon else 0, round(lat, 4) if lat else 0)
+        if key in out and out[key]["q_lps"] >= q_tot:
+            continue
+
+        rec = {
+            "id_registro": key,
+            "autoridad": "CORPOURABA",
+            "origen_fuente": "CORPOURABA_bi4c",
+            "tipo_recurso": "Subterranea",
+            "id_concesion": None,
+            "id_captacion": id_cap or None,
+            "expediente": exp or None,
+            "resolucion": None,
+            "estado": estado,
+            "vigencia_ini": v_ini,
+            "vigencia_fin": v_fin,
+            "es_vigente": vigente,
+            "usuario": nombre_cap,
+            "naturaleza": None,
+            "clase_empresa": None,
+            "municipio": mpio,
+            "divipola_mun": None,
+            "fuente": fuente_txt,
+            "cuenca_origen": "URABA",
+            "uso_principal": uso_p,
+            "q_lps": round(q_tot, 4),
+            "q_dom_lps": round(qs["q_dom"], 4),
+            "q_pec_lps": round(qs["q_pec"], 4),
+            "q_agr_lps": round(qs["q_agr"], 4),
+            "q_ind_lps": round(qs["q_ind"], 4),
+            "q_ene_lps": round(qs["q_ene"], 4),
+            "q_acu_lps": round(qs["q_acu"], 4),
+            "q_min_lps": round(qs["q_min"], 4),
+            "q_otr_lps": round(qs["q_otr"], 4),
+            "altitud_m": None,
+            "lon": lon,
+            "lat": lat,
+            "fecha_corte_fuente": TODAY.isoformat(),
+            "lote_sync": lote,
+        }
+        qa_c, qa_m, f_c = classify_concesion(rec)
+        rec["qa_clase"] = qa_c
+        rec["qa_motivo"] = qa_m
+        rec["f_cons"] = f_c
+        out[key] = rec
+    return list(out.values())
+
+def process_amva_arcgis(sirh_amva_coords, lote):
+    out = {}
+    pozos_coords = []
+
+    try:
+        feats_p = arcgis_fetch_all("https://sim.metropol.gov.co/arcgis/rest/services/Aguas/Aguas_Aguas/MapServer/11", max_pages=3)
+    except Exception as e:
+        print(f"    [WARN] No se pudo consultar AMVA Aguas_Aguas/11: {e}")
+        feats_p = []
+
+    for ft in feats_p:
+        a = ft.get("attributes") or {}
+        g = ft.get("geometry") or {}
+        lon, lat = to_float(g.get("x"), None), to_float(g.get("y"), None)
+        if not in_antioquia(lon, lat):
+            continue
+        pozos_coords.append((lon, lat))
+        oid = str(a.get("OBJECTID") or "")
+        mpio = _fix_cp850(a.get("MUNICIPIO") or "") or _nearest_mpio(lon, lat, AMVA_MPIO_CENTROIDS, "MEDELLIN")
+        emp = _fix_cp850(a.get("EMPRESA") or "") or "Usuario Subterraneo AMVA"
+        exp = _fix_cp850(a.get("NO_EXPEDIE") or "")
+        if exp.lower() in ("no tiene", "sin expediente", "-", "none", "null"):
+            exp = ""
+        tipo = _fix_cp850(a.get("TIPO") or "Pozo")
+        func = _fix_cp850(a.get("FUNCION") or "Activo")
+        vigente = func.lower() in ("activo", "")
+        form = _fix_cp850(a.get("FORMACION") or "")
+        simb = _fix_cp850(a.get("SIMBOLO") or "")
+        prof = to_float(a.get("PROF"), None)
+        niv = to_float(a.get("NIVEL"), None)
+        alt = to_float(a.get("ALTURA"), None)
+        q_raw = str(a.get("QEXP") or "").strip().replace(",", ".")
+        m_num = re.search(r"(\d+(?:\.\d+)?)", q_raw)
+        q_tot = float(m_num.group(1)) if m_num else 0.0
+        if q_tot > 500:
+            q_tot = 0.0
+        uso_raw = _fix_cp850(a.get("USOS") or a.get("CLASE") or "Industrial")
+        uso_p, qs = _map_uso_q(uso_raw, q_tot)
+
+        meta_parts = [tipo]
+        if prof and prof > 0: meta_parts.append(f"Prof {prof:.0f}m")
+        if niv and niv > 0: meta_parts.append(f"NF {niv:.1f}m")
+        if simb or form: meta_parts.append(simb or form)
+        fuente_txt = " · ".join(meta_parts)
+        tipo_rec = "Superficial" if "DRENAJE" in tipo.upper() else "Subterranea"
+
+        key = make_id("AMVA_POZO", oid, exp, round(lon, 5), round(lat, 5))
+        rec = {
+            "id_registro": key,
+            "autoridad": "AMVA",
+            "origen_fuente": "AMVA_Aguas11",
+            "tipo_recurso": tipo_rec,
+            "id_concesion": None,
+            "id_captacion": f"AMVA-P-{oid}" if oid else None,
+            "expediente": exp or None,
+            "resolucion": None,
+            "estado": func or "Activo",
+            "vigencia_ini": None,
+            "vigencia_fin": None,
+            "es_vigente": vigente,
+            "usuario": emp,
+            "naturaleza": None,
+            "clase_empresa": _fix_cp850(a.get("CLASE") or "") or None,
+            "municipio": mpio.upper(),
+            "divipola_mun": None,
+            "fuente": fuente_txt,
+            "cuenca_origen": "RIO ABURRA",
+            "uso_principal": uso_p,
+            "q_lps": round(q_tot, 4),
+            "q_dom_lps": round(qs["q_dom"], 4),
+            "q_pec_lps": round(qs["q_pec"], 4),
+            "q_agr_lps": round(qs["q_agr"], 4),
+            "q_ind_lps": round(qs["q_ind"], 4),
+            "q_ene_lps": round(qs["q_ene"], 4),
+            "q_acu_lps": round(qs["q_acu"], 4),
+            "q_min_lps": round(qs["q_min"], 4),
+            "q_otr_lps": round(qs["q_otr"], 4),
+            "altitud_m": alt if (alt and alt > 0) else None,
+            "lon": lon,
+            "lat": lat,
+            "fecha_corte_fuente": TODAY.isoformat(),
+            "lote_sync": lote,
+        }
+        qa_c, qa_m, f_c = classify_concesion(rec)
+        rec["qa_clase"] = qa_c
+        rec["qa_motivo"] = qa_m
+        rec["f_cons"] = f_c
+        out[key] = rec
+
+    def _is_hq_dummy(lo, la):
+        return abs(lo - (-75.58119)) < 0.00025 and abs(la - 6.24415) < 0.00025
+
+    def _near_any(lo, la, ref_pts, tol=0.00025):
+        for rx, ry in ref_pts:
+            if abs(lo - rx) < tol and abs(la - ry) < tol:
+                return True
+        return False
+
+    for tipo_rec, orig_tag, url_lyr, ref_dedup in [
+        ("Subterranea", "AMVA_Subt_N", "https://sim.metropol.gov.co/arcgis/rest/services/Tramites_Ambientales/VWG_CAPTACION_SUBTERRANEA_N/MapServer/0", pozos_coords),
+        ("Superficial", "AMVA_Sup_N",  "https://sim.metropol.gov.co/arcgis/rest/services/Tramites_Ambientales/CAPTACION_SUPERFICIAL_N/MapServer/0", sirh_amva_coords),
+    ]:
+        try:
+            feats_t = arcgis_fetch_all(url_lyr, max_pages=3)
+        except Exception as e:
+            print(f"    [WARN] No se pudo consultar {orig_tag}: {e}")
+            feats_t = []
+        for ft in feats_t:
+            a = ft.get("attributes") or {}
+            g = ft.get("geometry") or {}
+            lon, lat = to_float(g.get("x"), None), to_float(g.get("y"), None)
+            if not in_antioquia(lon, lat) or _is_hq_dummy(lon, lat):
+                continue
+            if _near_any(lon, lat, ref_dedup):
+                continue
+            id_c = str(a.get("ID_CAPTACION") or a.get("OBJECTID") or "")
+            desc = _fix_cp850(a.get("DESCRIPCION") or "")
+            n_fnt = _fix_cp850(a.get("NOMBRE_FUENTE") or "")
+            fuente_txt = n_fnt or desc or (f"Captacion {tipo_rec} SIM-AMVA")
+            mpio = _nearest_mpio(lon, lat, AMVA_MPIO_CENTROIDS, "MEDELLIN")
+            dt_ms = a.get("D_ACTUALIZ")
+            f_corte = TODAY.isoformat()
+            if isinstance(dt_ms, (int, float)) and dt_ms > 0:
+                try:
+                    f_corte = datetime.fromtimestamp(dt_ms / 1000.0, tz=timezone.utc).date().isoformat()
+                except Exception:
+                    pass
+            key = make_id(orig_tag, id_c, round(lon, 5), round(lat, 5))
+            if key in out:
+                continue
+            rec = {
+                "id_registro": key,
+                "autoridad": "AMVA",
+                "origen_fuente": orig_tag,
+                "tipo_recurso": tipo_rec,
+                "id_concesion": None,
+                "id_captacion": f"{orig_tag}-{id_c}" if id_c else None,
+                "expediente": f"SIM-AMVA-{id_c}" if id_c else None,
+                "resolucion": None,
+                "estado": "Registrado SIM-AMVA",
+                "vigencia_ini": None,
+                "vigencia_fin": None,
+                "es_vigente": True,
+                "usuario": desc[:120] if desc else "Titular SIM-AMVA",
+                "naturaleza": None,
+                "clase_empresa": None,
+                "municipio": mpio,
+                "divipola_mun": None,
+                "fuente": fuente_txt[:160],
+                "cuenca_origen": "RIO ABURRA",
+                "uso_principal": "No especificado",
+                "q_lps": 0.0,
+                "q_dom_lps": 0.0, "q_pec_lps": 0.0, "q_agr_lps": 0.0, "q_ind_lps": 0.0,
+                "q_ene_lps": 0.0, "q_acu_lps": 0.0, "q_min_lps": 0.0, "q_otr_lps": 0.0,
+                "altitud_m": None,
+                "lon": lon,
+                "lat": lat,
+                "fecha_corte_fuente": f_corte,
+                "lote_sync": lote,
+            }
+            qa_c, qa_m, f_c = classify_concesion(rec)
+            rec["qa_clase"] = qa_c
+            rec["qa_motivo"] = qa_m or "Captacion georreferenciada SIM-AMVA (sin caudal publicado)"
+            rec["f_cons"] = f_c
+            out[key] = rec
+
+    return list(out.values())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="Ejecuta descarga y depuracion sin escribir en Supabase")
@@ -511,7 +854,21 @@ def main():
     conc_sirh = process_sirh_4q6d(sirh_raw, cor_exps, lote)
     print(f"    -> {len(sirh_raw):,} crudas -> {len(conc_sirh):,} depuradas (sin traslape Corantioquia)")
 
-    all_conc = conc_cor + conc_sirh
+    print("2b/4 Descargando Corpouraba Aguas Subterraneas (bi4c-myu3)...")
+    try:
+        corp_sub_raw = socrata_fetch_all("bi4c-myu3")
+        conc_corp_sub = process_corpouraba_bi4c(corp_sub_raw, lote)
+        print(f"    -> {len(corp_sub_raw):,} crudas -> {len(conc_corp_sub):,} subterraneas Corpouraba")
+    except Exception as e:
+        print(f"    [WARN] Fallo descarga bi4c-myu3: {e}")
+        conc_corp_sub = []
+
+    print("2c/4 Descargando AMVA ArcGIS oficial (Pozos Aguas_Aguas/11 + Tramites Subterranea/Superficial)...")
+    sirh_amva_coords = [(r["lon"], r["lat"]) for r in conc_sirh if r["autoridad"] == "AMVA" and r.get("lon") and r.get("lat")]
+    conc_amva = process_amva_arcgis(sirh_amva_coords, lote)
+    print(f"    -> {len(conc_amva):,} captaciones AMVA oficiales depuradas (pozos + tramites sin pin sede)")
+
+    all_conc = conc_cor + conc_sirh + conc_corp_sub + conc_amva
 
     print("3/4 Descargando SIRH Vertimientos Antioquia (7peu-q4hn + yvc3-bs94)...")
     v_pts = socrata_fetch_all("7peu-q4hn", "divipoladpto='05'")
@@ -543,7 +900,7 @@ def main():
     print("    -> Registrando bitacora en rurh_sync_log...")
     supabase_post_json(supa_url, svc_key, "/rest/v1/rurh_sync_log", {
         "lote_sync": lote,
-        "fuentes": ["3gcd-b5i3", "4q6d-6s7b", "7peu-q4hn", "yvc3-bs94"],
+        "fuentes": ["3gcd-b5i3", "4q6d-6s7b", "bi4c-myu3", "AMVA_ArcGIS", "7peu-q4hn", "yvc3-bs94"],
         "resumen_conc": res_conc,
         "resumen_vert": res_vert,
         "estado": "OK",
