@@ -1490,41 +1490,6 @@
       ctx.fillText(`Embalse (${infraCfg.embalseUse.slice(0, 4)}) ${s.embRes.embalsePct.toFixed(0)}%`, Math.min(660, ex + 9), ey - 5);
     }
 
-      ctx.fillStyle = onAq ? '#06b6d4' : '#f87171';
-      ctx.beginPath(); ctx.arc(wx, wy, stiView === 'aquifer' ? 6.2 : 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx, wy, 2.0, 0, Math.PI * 2); ctx.fill();
-      ctx.font = 'bold 9px monospace'; ctx.fillStyle = '#cffafe';
-      const wLbl = stiView === 'aquifer' ? `P${idx + 1} (${Math.round(w.qM3d || wellQDefault)} m3/d)` : `P${idx + 1}`;
-      ctx.fillText(wLbl, Math.min(720, wx + 8), wy + 3);
-    });
-
-    if (stiView === 'aquifer') {
-      const hW = lastWellHydraulics || { actualExtractM3d: 0, maxDrawdown: 0, interferencePct: 0 };
-      const bx = ox + 10, by = oy + mapH - 58, bw = 315, bh = 50;
-      ctx.save();
-      ctx.fillStyle = 'rgba(6, 14, 28, 0.88)';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = s.aqPct < 35 ? '#ef4444' : '#38bdf8';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(bx, by, bw, bh);
-      ctx.fillStyle = '#7dd3fc';
-      ctx.font = 'bold 10px system-ui';
-      ctx.fillText(`Hidrogeologia · Freatico: -${s.waterTableDepth.toFixed(1)} m · Sat: ${s.aqPct.toFixed(0)}%`, bx + 8, by + 15);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '9.5px system-ui';
-      if (wells.length > 0) {
-        ctx.fillText(`Pozos: ${wells.length} · Bombeo: ${Math.round(hW.actualExtractM3d)} m3/d · Abat. max: ${hW.maxDrawdown.toFixed(2)} m`, bx + 8, by + 30);
-        ctx.fillStyle = '#fde68a';
-        ctx.fillText(`Interferencia: ${hW.interferencePct.toFixed(0)}% · Turquesa: recarga aluvial · Ambar/Rojo: cono`, bx + 8, by + 43);
-      } else {
-        ctx.fillText('Turquesa: recarga aluvial · Azul: acuifero libre · Lineas: isopiezas', bx + 8, by + 30);
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillText('Sin pozos aun: ve a pestana Acuif. -> + Ubicar Pozo y haz clic aqui', bx + 8, by + 43);
-      }
-      ctx.restore();
-    }
-
     // Marcadores
     const drawPin = (r, c, fill, label) => {
       const mx = ox + (c + 0.5) * cw, my = oy + (r + 0.5) * ch;
