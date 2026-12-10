@@ -200,7 +200,7 @@
 
     const popNow = s.popNow || (dm ? dm.p2026 : 2400);
     const _pmaxInpEl = document.getElementById('stiPmaxInput');
-    const _livePmax = Number(window._stiLivePmax) || (_pmaxInpEl ? Number(_pmaxInpEl.value) : 0);
+    const _livePmax = (_pmaxInpEl && Number(_pmaxInpEl.value) > 0) ? Number(_pmaxInpEl.value) : Number(window._stiLivePmax || 0);
     const popMax = (_livePmax > 0 && Number.isFinite(_livePmax)) ? Math.round(_livePmax) : (dm ? dm.pMax : Math.round(popNow * 1.2));
     const isti = s.isti;
     const aqPct = s.aqPct;
@@ -244,7 +244,7 @@
 
     const pecInfo = (hpBal && hpBal.pec && s.dboPecKgDay > 0)
       ? `La actividad pecuaria aporta ${s.dboPecKgDay.toLocaleString('es-CO')} kg DBO₅/d netos al río (+${hpBal.pec.dboConcMedMgL.toFixed(1)} mg/L en caudal medio y +${hpBal.pec.dboConcMinMgL.toFixed(1)} mg/L en estiaje, con manejo de excretas al ${hpBal.pec.treatPct}%).`
-      : `La carga orgánica doméstica no tratada (~${s.dboDomKgDay.toLocaleString('es-CO')} kg DBO₅/d) presiona directamente la capacidad de dilución del cauce.`;
+      : `La carga orgánica doméstica no tratada (~${(Number.isFinite(window._stiLastNetDboKgDay) ? window._stiLastNetDboKgDay : s.dboDomKgDay).toLocaleString('es-CO')} kg DBO₅/d) presiona directamente la capacidad de dilución del cauce.`;
 
     const bosqueTurbidez = s.forestPct < 75
       ? `La reducción del bosque al ${s.forestPct}% incrementa la turbidez y los sólidos suspendidos, castigando directamente la capacidad útil de la PTAP.`
@@ -476,7 +476,7 @@
 
     <div class="kpi-grid-6">
       <div class="kpi"><span>ISTI / ISSE</span><strong>${n.isti} / ${s.isse}</strong><small>sobre 100 pts</small></div>
-      <div class="kpi"><span>Población (${s.calYear})</span><strong>${s.popNow.toLocaleString('es-CO')}</strong><small>Pmax: ${(dm ? dm.pMax : s.popNow).toLocaleString('es-CO')}</small></div>
+      <div class="kpi"><span>Población (${s.calYear})</span><strong>${s.popNow.toLocaleString('es-CO')}</strong><small>Pmax: ${((document.getElementById('stiPmaxInput') && Number(document.getElementById('stiPmaxInput').value) > 0) ? Math.round(Number(document.getElementById('stiPmaxInput').value)) : (dm ? dm.pMax : s.popNow)).toLocaleString('es-CO')}</small></div>
       <div class="kpi"><span>IUA Real</span><strong>${s.iuaPct.toFixed(1)}%</strong><small>RURH: ${fmtQ(s.qRurh)}</small></div>
       <div class="kpi"><span>Calidad Río (OD)</span><strong>${s.odMgL.toFixed(1)} mg/L</strong><small>PTAP: ${s.ptapCov}%</small></div>
       <div class="kpi"><span>Bosque Activo</span><strong>${s.forestHa.toLocaleString('es-CO')} ha</strong><small>${s.forestPct}% del Año 0</small></div>

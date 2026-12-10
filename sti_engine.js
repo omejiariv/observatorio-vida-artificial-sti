@@ -679,6 +679,7 @@
       landfillFreePct: landfillFreePctPre, qOutM3Day, tempAdd: clim.tempAdd, forestHa, areaRatio: areaRatio(),
       areaKm2, isMainAburra: _isMainAburra
     });
+    if (wt && Number.isFinite(wt.netDboKgDay)) window._stiLastNetDboKgDay = Math.round(wt.netDboKgDay);
     if (hpPec && hpPec.totalDboNetKgDay > 0 && qOutM3Day > 100) {
       const pecDboMgL = hpPec.totalDboNetKgDay / (qOutM3Day / 1000);
       const odDropPec = Math.min(5.5, pecDboMgL * 0.14);
@@ -2356,7 +2357,7 @@
         resetSim();
       }
     });
-    on('stiPmaxInput', 'change', e => { pMax = Math.max(1000, Math.min(50000000, Number(e.target.value) || 20000)); window._stiLivePmax = pMax; App.render(); });
+    on('stiPmaxInput', 'change', e => { pMax = Math.max(1000, Math.min(50000000, Number(e.target.value) || 20000)); window._stiLivePmax = pMax; window._stiManualPmax = true; App.render(); });
     on('stiGrowthModel', 'change', e => { growthModel = e.target.value; resetSim({ keepMap: true }); });
     on('stiFeedbackToggle', 'change', e => { feedbackEnabled = e.target.checked; });
 

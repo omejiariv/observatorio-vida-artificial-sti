@@ -19,7 +19,8 @@
   let ruralRow = null;
   let modelMode = 'auto';
   let showSeeds = true;
-  let prediosShieldEnabled = true;   // false = contrafactual SIN barrera de predios de conservacion
+  let prediosShieldEnabled = true;
+  let legalShieldEnabled = true;   // false = contrafactual SIN barrera de predios de conservacion
   let edgeAndLeapEnabled = true;     // true = riesgo de invasion de bordes + salto de barrera a zonas altas/externas
 
   let cachedProtKey = '';
@@ -177,11 +178,30 @@
   // ================= RECONCILIACIÓN DE COHORTES CON ECUACIÓN MAESTRA =================
   function reconcileCohorts(popM, popF, prevTotalPop, simYear, stress, feedbackEnabled) {
     if (!activeRow || !popM || !popF || simYear <= 0 || prevTotalPop <= 10) return false;
-    const eqPrev = evalPopulation(activeRow, BASE_SIM_YEAR + simYear - 1, modelMode);
-    const eqNow  = evalPopulation(activeRow, BASE_SIM_YEAR + simYear, modelMode);
-    if (!Number.isFinite(eqPrev) || !Number.isFinite(eqNow) || eqPrev <= 0 || eqNow < 0) return false;
+    const sum = computeSummary(activeRow);
+    const pmaxEl = document.getElementById('stiPmaxInput');
+    const livePmax = pmaxEl ? Number(pmaxEl.value) : 0;
+    const basePmax = sum ? Number(sum.pMax) : 0;
+    const gmEl = document.getElementById('stiGrowthModel');
+    const gmVal = gmEl ? String(gmEl.value) : 'logistic';
+    const isManualPmax = Number.isFinite(livePmax) && livePmax >= 1000 && (
+      window._stiManualPmax === true ||
+      (basePmax > 0 && Math.abs(livePmax - basePmax) / basePmax > 0.03)
+    );
 
-    const eqRatio = Math.max(0.88, Math.min(1.12, eqNow / eqPrev));
+    let eqRatio = 1.0;
+    if (gmVal === 'constant') {
+      const rConst = Math.max(0.015, Math.min(0.045, Math.abs((sum && sum.rAnual) || 0.018)));
+      eqRatio = 1.0 + rConst;
+    } else if (isManualPmax) {
+      const rInt = Math.max(0.045, Math.min(0.075, Math.abs((sum && sum.rAnual) || 0.02) * 2.2));
+      eqRatio = Math.max(0.94, Math.min(1.06, 1.0 + rInt * (1.0 - prevTotalPop / livePmax)));
+    } else {
+      const eqPrev = evalPopulation(activeRow, BASE_SIM_YEAR + simYear - 1, modelMode);
+      const eqNow  = evalPopulation(activeRow, BASE_SIM_YEAR + simYear, modelMode);
+      if (!Number.isFinite(eqPrev) || !Number.isFinite(eqNow) || eqPrev <= 0 || eqNow < 0) return false;
+      eqRatio = Math.max(0.88, Math.min(1.12, eqNow / eqPrev));
+    }
     let brake = 1.0;
     if (feedbackEnabled && stress) {
       const extraMort = Math.max(0, (stress.mortMult || 1) - 1);
@@ -347,6 +367,8 @@
   function seedInitialUrban({ grid, cols, rows, activeBasin }) {
     lastUrbanPop = 0;
     lastSimYear = 0;
+    window._stiManualPmax = false;
+    window._stiLivePmax = 0;
     pendingUrbanHa = 0;
     newUrbanCells.clear();
     lastGridDims = { cols, rows };
@@ -386,6 +408,10 @@
         <input type="checkbox" id="stiPrediosShieldToggle" ${prediosShieldEnabled ? 'checked' : ''} />
         <span>🛡️ <strong>Barrera Predios de Conservación</strong> <em style="color:#94a3b8;">(apagar = contrafactual)</em></span>
       </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;" title="Desactivalo para simular sin restriccion de figuras legales reales (resguardos/parques/reservas).">
+        <input type="checkbox" id="stiLegalShieldToggle" ${legalShieldEnabled ? 'checked' : ''} />
+        <span>⚖️ <strong>Barrera Legal (SIDAP)</strong></span>
+      </label>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#cbd5e1;" title="Modela la presion real en bordes de predios voluntarios y el salto urbano sobre barreras hacia zonas externas o mas altas sin proteccion.">
         <input type="checkbox" id="stiEdgeLeapToggle" ${edgeAndLeapEnabled ? 'checked' : ''} />
         <span>⚠️ Presión en bordes y salto de barrera (zonas altas/externas)</span>
@@ -393,6 +419,8 @@
     `;
     noteEl.parentElement.insertBefore(box, noteEl);
     const cbS = document.getElementById('stiPrediosShieldToggle');
+    const cbLeg = document.getElementById('stiLegalShieldToggle');
+    if (cbLeg) cbLeg.addEventListener('change', e => { legalShieldEnabled = !!e.target.checked; if (window.App && window.App.render) window.App.render(); });
     const cbL = document.getElementById('stiEdgeLeapToggle');
     if (cbS) cbS.addEventListener('change', e => {
       prediosShieldEnabled = !!e.target.checked;
@@ -478,7 +506,7 @@
       const code = grid[r][c];
       if (HARD_BARRIERS.has(code)) return;
 
-      if (legalMask && legalMask[idx]) {
+      if (legalShieldEnabled && legalMask && legalMask[idx]) {
         blockedLegalNow++;
         return;
       }

@@ -192,8 +192,11 @@
       ? Math.min(0.18, (ptarRemovalFrac * 0.22)) : 0;
 
     // Combinación con biofiltro ripario + lixiviados del relleno
-    const leachate = ctx.landfillFreePct < 5 ? ctx.totalPop * 0.030 : 0;
-    const ripAtten = Math.min(0.68, (ctx.forestHa / Math.max(50, 320 * ctx.areaRatio)) * 0.54);
+    const _isSmallSub = (cfg.archetype === 'urbano' && Number(ctx.areaKm2 || 0) > 0 && Number(ctx.areaKm2) < 120 && !ctx.isMainAburra);
+    const leachateRate = _isSmallSub ? 0.0012 : (cfg.archetype === 'urbano' ? 0.0035 : 0.015);
+    const leachate = ctx.landfillFreePct < 5 ? ctx.totalPop * leachateRate : 0;
+    const ripCap = cfg.archetype === 'urbano' ? 0.22 : (cfg.archetype === 'mixto' ? 0.45 : 0.68);
+    const ripAtten = Math.min(ripCap, (ctx.forestHa / Math.max(50, 320 * ctx.areaRatio)) * 0.54);
     const isSmallUrbanSub = (cfg.archetype === 'urbano' && Number(ctx.areaKm2 || 0) > 0 && Number(ctx.areaKm2) < 120 && !ctx.isMainAburra);
     const interceptorExport = isSmallUrbanSub ? Math.min(0.80, (cfg.ptarCovPct / 100) * 0.82) : 0.0;
     const localDboAfterPtar = dboAfterPtar * (1 - interceptorExport);
@@ -220,6 +223,8 @@
       biosolidsTonMonth,
       biosolidsToLandfillTon,
       biosolidsAgriBoost,
+      netDboKgDay,
+      dboMgL,
       odMgL,
       riverOdScore
     };

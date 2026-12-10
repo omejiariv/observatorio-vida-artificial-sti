@@ -3,7 +3,7 @@
    Módulo: sti_areas_protegidas.js — Áreas Protegidas (Escudo Jurídico Real)
    ============================================================================ */
 (() => {
-  const GEOJSON_URL = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/geojson/TerritorioMaestro.geojson';
+  const GEOJSON_URL = 'https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/geojson/AreasProtegidasSIDAP.json';
 
   let rawCollection = null;
   let basinFeatures = [];
@@ -15,8 +15,18 @@
   async function ensureLoaded() {
     if (rawCollection) return rawCollection;
     const res = await fetch(GEOJSON_URL, { cache: 'force-cache' });
-    if (!res.ok) throw new Error(`HTTP ${res.status} al leer TerritorioMaestro.geojson`);
-    rawCollection = await res.json();
+    if (!res.ok) throw new Error(`HTTP ${res.status} al leer AreasProtegidasSIDAP.json`);
+    const _parsed = await res.json();
+    if (_parsed && Array.isArray(_parsed.features) && _parsed.features.length && !_parsed.features[0].properties && _parsed.features[0].attributes) {
+      _parsed.features = _parsed.features.map(f => ({
+        type: 'Feature',
+        properties: f.attributes || {},
+        geometry: (f.geometry && Array.isArray(f.geometry.rings))
+          ? { type: 'MultiPolygon', coordinates: f.geometry.rings.map(r => [r]) }
+          : f.geometry
+      }));
+    }
+    rawCollection = _parsed;
     console.info('[v6.1 Áreas Protegidas] Cargadas:', (rawCollection.features || []).length,
       'propiedades ejemplo:', rawCollection.features && rawCollection.features[0] ? Object.keys(rawCollection.features[0].properties || {}) : []);
     return rawCollection;
@@ -184,7 +194,7 @@
           <input type="checkbox" id="stiShowAPChk" checked /> Ver
         </label>
       </div>
-      <div id="stiAPStatus" style="color:#a7f3d0; font-size:0.66rem; margin-top:3px;">Cargando TerritorioMaestro.geojson...</div>
+      <div id="stiAPStatus" style="color:#a7f3d0; font-size:0.66rem; margin-top:3px;">Cargando AreasProtegidasSIDAP.json...</div>
       <div style="margin-top:5px; padding-top:4px; border-top:1px dashed rgba(52,211,153,0.28);">
         <div style="display:flex; justify-content:space-between; font-size:0.66rem; color:#fde68a;">
           <span>Resistencia de predios voluntarios (fragilidad PSA)</span>
@@ -212,7 +222,7 @@
     const st = document.getElementById('stiAPStatus');
     if (!st) return;
     if (!rawCollection) {
-      st.textContent = 'Sin cargar TerritorioMaestro.geojson';
+      st.textContent = 'Sin cargar AreasProtegidasSIDAP.json';
       return;
     }
     const protectedCells = legalMask ? legalMask.reduce((a, b) => a + b, 0) : 0;
