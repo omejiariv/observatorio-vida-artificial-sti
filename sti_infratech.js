@@ -60,7 +60,7 @@
       aphFrac: 0.42,
       defaults: {
         ptapCapPct: 105, ptapEffPct: 86,
-        ptarCovPct: 75, ptarEffPct: 80, biosolidsMode: 'agricultura',
+        ptarCovPct: 84, ptarEffPct: 85, biosolidsMode: 'agricultura',
         embalseUse: 'multiproposito',
         hasCiclorrutas: true, hasAutopistas: true, hasFerrocarril: true, hasMetro: true, hasAeropuerto: true,
         mobTechEffPct: 62
@@ -194,10 +194,15 @@
     // Combinación con biofiltro ripario + lixiviados del relleno
     const leachate = ctx.landfillFreePct < 5 ? ctx.totalPop * 0.030 : 0;
     const ripAtten = Math.min(0.68, (ctx.forestHa / Math.max(50, 320 * ctx.areaRatio)) * 0.54);
-    const netDboKgDay = (dboAfterPtar + leachate) * (1 - ripAtten);
+    const isSmallUrbanSub = (cfg.archetype === 'urbano' && Number(ctx.areaKm2 || 0) > 0 && Number(ctx.areaKm2) < 120 && !ctx.isMainAburra);
+    const interceptorExport = isSmallUrbanSub ? Math.min(0.80, (cfg.ptarCovPct / 100) * 0.82) : 0.0;
+    const localDboAfterPtar = dboAfterPtar * (1 - interceptorExport);
+    const netDboKgDay = (localDboAfterPtar + leachate) * (1 - ripAtten);
     const dboMgL = (netDboKgDay * 1000) / Math.max(1, ctx.qOutM3Day);
-    const odMgL = Math.max(1.2, Math.min(8.6, 8.35 - dboMgL * 0.92 - Math.max(0, ctx.tempAdd) * 0.15));
-    const riverOdScore = Math.max(0, Math.min(100, ((odMgL - 1.5) / 6.8) * 100));
+    const odSat = Math.max(6.8, 8.25 - Math.max(0, ctx.tempAdd) * 0.16);
+    const odDeficit = (odSat - 0.8) * (1 - Math.exp(-Math.max(0, dboMgL) / 32.0));
+    const odMgL = Math.max(0.8, Math.min(8.6, odSat - odDeficit));
+    const riverOdScore = Math.max(0, Math.min(100, ((odMgL - 1.5) / 6.5) * 100));
 
     const ptarInfraScore = cfg.ptarCovPct;
     const ptarTechScore  = Math.min(100, cfg.ptarEffPct * (cfg.biosolidsMode === 'agricultura' ? 1.08 : 0.95));

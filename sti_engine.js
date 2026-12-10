@@ -668,12 +668,16 @@
 
     // 3. PTAP + PTAR + BIOSÓLIDOS + CALIDAD DEL RÍO
     const landfillFreePctPre = landfillCapTon > 1 ? Math.max(0, ((landfillCapTon - landfillUsedTon) / landfillCapTon) * 100) : 0;
+    const _abNow = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : null;
+    const _isMainAburra = !!(_abNow && (String(_abNow.codigo || '').trim() === '2701-01' || (/aburr|medell/i.test(String(_abNow.nombre || '')) && areaKm2 > 600)));
+    const _metroReturnM3Day = (_isMainAburra && trasvaseM3s < 1.0) ? (9.5 * 86400) : 0;
     const qOutM3Day = (hpSup
     ? Math.max(100, hpSup.qInstM3Day)
-    : ((riverC > 0 ? 1.66 : 0.05) * flowScale() * Math.max(0.3, seasonFactor) * 86400)) + (trasvaseM3s * 86400);
+    : ((riverC > 0 ? 1.66 : 0.05) * flowScale() * Math.max(0.3, seasonFactor) * 86400)) + (trasvaseM3s * 86400) + _metroReturnM3Day;
     const wt = IT.evaluateWaterTech(infraCfg, {
       rawWaterAvailM3Day, waterDemandM3Day, forestPct, totalPop,
-      landfillFreePct: landfillFreePctPre, qOutM3Day, tempAdd: clim.tempAdd, forestHa, areaRatio: areaRatio()
+      landfillFreePct: landfillFreePctPre, qOutM3Day, tempAdd: clim.tempAdd, forestHa, areaRatio: areaRatio(),
+      areaKm2, isMainAburra: _isMainAburra
     });
     if (hpPec && hpPec.totalDboNetKgDay > 0 && qOutM3Day > 100) {
       const pecDboMgL = hpPec.totalDboNetKgDay / (qOutM3Day / 1000);
@@ -2352,7 +2356,7 @@
         resetSim();
       }
     });
-    on('stiPmaxInput', 'change', e => { pMax = Math.max(1000, Math.min(50000000, Number(e.target.value) || 20000)); App.render(); });
+    on('stiPmaxInput', 'change', e => { pMax = Math.max(1000, Math.min(50000000, Number(e.target.value) || 20000)); window._stiLivePmax = pMax; App.render(); });
     on('stiGrowthModel', 'change', e => { growthModel = e.target.value; resetSim({ keepMap: true }); });
     on('stiFeedbackToggle', 'change', e => { feedbackEnabled = e.target.checked; });
 

@@ -19,12 +19,14 @@
   let ruralRow = null;
   let modelMode = 'auto';
   let showSeeds = true;
+  let prediosShieldEnabled = true;   // false = contrafactual SIN barrera de predios de conservacion
+  let edgeAndLeapEnabled = true;     // true = riesgo de invasion de bordes + salto de barrera a zonas altas/externas
 
   let cachedProtKey = '';
   let cachedProtMask = null;
   let lastUrbanPop = 0;
   let pendingUrbanHa = 0;
-  let urbanStats = { seeded: 0, added: 0, blockedPredios: 0, blockedSlope: 0, blockedLogged: 0 };
+  let urbanStats = { seeded: 0, added: 0, blockedLegal: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, edgeEncroached: 0, leapfrogged: 0, prediosLostNoShield: 0, blockedSlope: 0, blockedLogged: 0 };
   let newUrbanCells = new Set();
   let lastGridDims = { cols: 200, rows: 100 };
   let activeSeedsCache = [];
@@ -348,7 +350,7 @@
     pendingUrbanHa = 0;
     newUrbanCells.clear();
     lastGridDims = { cols, rows };
-    urbanStats = { seeded: 0, added: 0, blockedLegal: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, blockedSlope: 0, blockedLogged: 0 };
+    urbanStats = { seeded: 0, added: 0, blockedLegal: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, edgeEncroached: 0, leapfrogged: 0, prediosLostNoShield: 0, blockedSlope: 0, blockedLogged: 0 };
     if (!grid || !activeBasin || !activeBasin.viewport) { activeSeedsCache = []; return 0; }
 
     const seeds = getSeedCells(cols, rows, activeBasin, grid);
@@ -368,18 +370,53 @@
       seeded++;
     }
     urbanStats.seeded = seeded;
+    ensureBarrierControlsUI();
     return seeded;
   }
 
+  function ensureBarrierControlsUI() {
+    if (document.getElementById('stiPrediosShieldToggle')) return;
+    const noteEl = document.getElementById('stiDemoApplyNote');
+    if (!noteEl || !noteEl.parentElement) return;
+    const box = document.createElement('div');
+    box.id = 'stiUrbanBarrierControls';
+    box.style.cssText = 'margin-top:6px;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28);font-size:0.70rem;display:flex;flex-direction:column;gap:4px;';
+    box.innerHTML = `
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;" title="Desactivalo para simular un escenario contrafactual SIN la barrera protectora de los predios de conservacion.">
+        <input type="checkbox" id="stiPrediosShieldToggle" ${prediosShieldEnabled ? 'checked' : ''} />
+        <span>🛡️ <strong>Barrera Predios de Conservación</strong> <em style="color:#94a3b8;">(apagar = contrafactual)</em></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#cbd5e1;" title="Modela la presion real en bordes de predios voluntarios y el salto urbano sobre barreras hacia zonas externas o mas altas sin proteccion.">
+        <input type="checkbox" id="stiEdgeLeapToggle" ${edgeAndLeapEnabled ? 'checked' : ''} />
+        <span>⚠️ Presión en bordes y salto de barrera (zonas altas/externas)</span>
+      </label>
+    `;
+    noteEl.parentElement.insertBefore(box, noteEl);
+    const cbS = document.getElementById('stiPrediosShieldToggle');
+    const cbL = document.getElementById('stiEdgeLeapToggle');
+    if (cbS) cbS.addEventListener('change', e => {
+      prediosShieldEnabled = !!e.target.checked;
+      if (window.App && window.App.render) window.App.render();
+    });
+    if (cbL) cbL.addEventListener('change', e => {
+      edgeAndLeapEnabled = !!e.target.checked;
+      if (window.App && window.App.render) window.App.render();
+    });
+  }
+
   function expandUrbanYear({ grid, elevGrid, cols, rows, haPerCell, totalPop, activeBasin, simYear, addLog }) {
+    ensureBarrierControlsUI();
     if (!grid || !activeBasin || !activeBasin.viewport || !Number.isFinite(totalPop)) return null;
 
-    if (simYear < lastSimYear || simYear <= 1 || lastUrbanPop <= 0) {
-      if (simYear < lastSimYear) {
+    if (simYear < lastSimYear || simYear === 0 || lastUrbanPop <= 0) {
+      if (simYear < lastSimYear || simYear === 0) {
         newUrbanCells.clear();
         pendingUrbanHa = 0;
         urbanStats.added = 0;
         urbanStats.blockedVoluntaryBreached = 0;
+        urbanStats.edgeEncroached = 0;
+        urbanStats.leapfrogged = 0;
+        urbanStats.prediosLostNoShield = 0;
       }
       lastUrbanPop = totalPop;
     }
@@ -395,7 +432,9 @@
     const deltaPop = Math.max(0, totalPop - lastUrbanPop);
     lastUrbanPop = totalPop;
     if (deltaPop > 0) {
-      pendingUrbanHa += (deltaPop * Math.max(0.35, urbanFrac)) / densHabHa;
+      pendingUrbanHa += (deltaPop * Math.max(0.45, urbanFrac)) / densHabHa;
+    } else if (simYear >= 1 && !prediosShieldEnabled) {
+      pendingUrbanHa += cellHa * 0.65;
     }
 
     let curUrban = 0;
@@ -410,7 +449,7 @@
     const needFromDelta = Math.floor(pendingUrbanHa / cellHa);
     if (needFromDelta > 0) pendingUrbanHa -= needFromDelta * cellHa;
 
-    const need = Math.min(16, Math.max(needFromDelta, needFromTarget));
+    const need = Math.min(18, Math.max(needFromDelta, needFromTarget));
     if (need <= 0) return null;
 
     const seeds = getSeedCells(cols, rows, activeBasin, grid);
@@ -425,9 +464,12 @@
     let blockedLegalNow = 0;
     let blockedPrediosNow = 0;
     let breachedVoluntaryNow = 0;
+    let edgeEncroachedNow = 0;
+    let leapfroggedNow = 0;
+    let prediosLostNoShieldNow = 0;
     let blockedSlopeNow = 0;
 
-    const evalCandidate = (r, c) => {
+    const evalCandidate = (r, c, isLeapfrog = false) => {
       if (r < 0 || r >= rows || c < 0 || c >= cols) return;
       const idx = r * cols + c;
       if (seen[idx]) return;
@@ -436,20 +478,36 @@
       const code = grid[r][c];
       if (HARD_BARRIERS.has(code)) return;
 
-      // 1. Escudo jurídico rígido (Áreas Protegidas: TerritorioMaestro.geojson) -> 100% blindado
       if (legalMask && legalMask[idx]) {
         blockedLegalNow++;
         return;
       }
 
-      // 2. Predios de conservación voluntarios (PSA / acuerdos) -> barrera frágil según propietario
+      let urbNb = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 7) urbNb++;
+        }
+      }
+
       let isVoluntaryPredio = false;
+      let isEdgeBreach = false;
+      let isNoShieldPredio = false;
       if (protMask[idx]) {
         isVoluntaryPredio = true;
-        const resistProb = Math.max(0, Math.min(1, volResistPct / 100));
-        if (Math.random() < resistProb) {
-          blockedPrediosNow++;
-          return;
+        if (!prediosShieldEnabled) {
+          isNoShieldPredio = true;
+        } else {
+          const baseResist = Math.max(0, Math.min(1, volResistPct / 100));
+          const edgePenalty = (edgeAndLeapEnabled && urbNb >= 2) ? 0.28 : ((edgeAndLeapEnabled && urbNb === 1) ? 0.12 : 0.0);
+          const effResist = Math.max(0.15, baseResist - edgePenalty);
+          if (Math.random() < effResist) {
+            blockedPrediosNow++;
+            return;
+          }
+          if (urbNb >= 1) isEdgeBreach = true;
         }
       }
 
@@ -465,18 +523,10 @@
           }
         }
         slopePct = (maxDz / Math.max(20, cellMeters)) * 100;
-        if (slopePct > 35) {
+        const maxAllowedSlope = edgeAndLeapEnabled ? 48 : 38;
+        if (slopePct > maxAllowedSlope) {
           blockedSlopeNow++;
           return;
-        }
-      }
-
-      let urbNb = 0;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = r + dr, nc = c + dc;
-          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 7) urbNb++;
         }
       }
 
@@ -491,16 +541,17 @@
         seedScore = bestSeed;
       }
 
-      const landScore = (code === 0 || code === 1) ? 28 : ((code === 2 || code === 3) ? 14 : (code === 4 ? 2 : 8));
-      const flatScore = Math.max(0, 20 - slopePct * 0.55);
-      const voluntaryPenalty = isVoluntaryPredio ? 12 : 0;
-      const score = landScore + seedScore + flatScore + urbNb * 5.5 - voluntaryPenalty + Math.random() * 2.5;
-      candidates.push({ r, c, score, isVoluntaryPredio });
+      const landScore = (code === 0 || code === 1) ? 28 : ((code === 2 || code === 3) ? 14 : (code === 4 ? 4 : 8));
+      const flatScore = Math.max(0, 22 - slopePct * 0.45);
+      const voluntaryPenalty = (isVoluntaryPredio && prediosShieldEnabled) ? 10 : 0;
+      const leapPenalty = isLeapfrog ? 6 : 0;
+      const score = landScore + seedScore + flatScore + urbNb * 5.5 - voluntaryPenalty - leapPenalty + Math.random() * 2.5;
+      candidates.push({ r, c, score, isVoluntaryPredio, isEdgeBreach, isNoShieldPredio, isLeapfrog });
     };
 
     for (const s of seeds) {
       for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) evalCandidate(s.r + dr, s.c + dc);
+        for (let dc = -1; dc <= 1; dc++) evalCandidate(s.r + dr, s.c + dc, false);
       }
     }
     for (let r = 0; r < rows; r++) {
@@ -508,8 +559,26 @@
         if (grid[r][c] !== 7) continue;
         for (let dr = -1; dr <= 1; dr++) {
           for (let dc = -1; dc <= 1; dc++) {
-            if (dr !== 0 || dc !== 0) evalCandidate(r + dr, c + dc);
+            if (dr !== 0 || dc !== 0) evalCandidate(r + dr, c + dc, false);
           }
+        }
+      }
+    }
+
+    const barrierPressure = (blockedPrediosNow + blockedLegalNow + blockedSlopeNow) > 0;
+    if (edgeAndLeapEnabled && (candidates.length < need || barrierPressure)) {
+      const leapOffsets = [
+        [-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [-2, 2], [2, -2], [2, 2],
+        [-3, 0], [3, 0], [0, -3], [0, 3], [-4, 0], [4, 0], [0, -4], [0, 4],
+        [-3, -3], [-3, 3], [3, -3], [3, 3], [-5, 0], [5, 0], [0, -5], [0, 5]
+      ];
+      for (const s of seeds) {
+        for (const [dr, dc] of leapOffsets) evalCandidate(s.r + dr, s.c + dc, true);
+      }
+      for (let r = 0; r < rows; r += 2) {
+        for (let c = 0; c < cols; c += 2) {
+          if (grid[r][c] !== 7) continue;
+          for (const [dr, dc] of leapOffsets) evalCandidate(r + dr, c + dc, true);
         }
       }
     }
@@ -517,9 +586,13 @@
     candidates.sort((a, b) => b.score - a.score);
     let added = 0;
     for (let i = 0; i < Math.min(need, candidates.length); i++) {
-      grid[candidates[i].r][candidates[i].c] = 7;
-      newUrbanCells.add(candidates[i].r * cols + candidates[i].c);
-      if (candidates[i].isVoluntaryPredio) breachedVoluntaryNow++;
+      const pick = candidates[i];
+      grid[pick.r][pick.c] = 7;
+      newUrbanCells.add(pick.r * cols + pick.c);
+      if (pick.isVoluntaryPredio) breachedVoluntaryNow++;
+      if (pick.isEdgeBreach) edgeEncroachedNow++;
+      if (pick.isNoShieldPredio) prediosLostNoShieldNow++;
+      if (pick.isLeapfrog) leapfroggedNow++;
       added++;
     }
 
@@ -527,6 +600,9 @@
     urbanStats.blockedLegal = Math.max(urbanStats.blockedLegal || 0, blockedLegalNow);
     urbanStats.blockedPredios = Math.max(urbanStats.blockedPredios, blockedPrediosNow);
     urbanStats.blockedVoluntaryBreached = (urbanStats.blockedVoluntaryBreached || 0) + breachedVoluntaryNow;
+    urbanStats.edgeEncroached = (urbanStats.edgeEncroached || 0) + edgeEncroachedNow;
+    urbanStats.prediosLostNoShield = (urbanStats.prediosLostNoShield || 0) + prediosLostNoShieldNow;
+    urbanStats.leapfrogged = (urbanStats.leapfrogged || 0) + leapfroggedNow;
     urbanStats.blockedSlope = Math.max(urbanStats.blockedSlope, blockedSlopeNow);
 
     const noteEl = document.getElementById('stiDemoApplyNote');
@@ -894,6 +970,16 @@
       expandUrbanYear,
       getUrbanStats: () => ({ ...urbanStats }),
       getNewUrbanCount: () => newUrbanCells.size,
+      getUrbanExpansionMeta: () => ({
+        prediosShieldEnabled,
+        edgeAndLeapEnabled,
+        added: urbanStats.added || 0,
+        edgeEncroached: urbanStats.edgeEncroached || 0,
+        leapfrogged: urbanStats.leapfrogged || 0,
+        prediosLostNoShield: urbanStats.prediosLostNoShield || 0,
+        blockedPredios: urbanStats.blockedPredios || 0,
+        blockedLegal: urbanStats.blockedLegal || 0
+      }),
       applyToCabin
     };
   }

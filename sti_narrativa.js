@@ -199,7 +199,9 @@
       ? window.STIHidroPecuaria.computeBalance(s.simYear) : null;
 
     const popNow = s.popNow || (dm ? dm.p2026 : 2400);
-    const popMax = dm ? dm.pMax : Math.round(popNow * 1.2);
+    const _pmaxInpEl = document.getElementById('stiPmaxInput');
+    const _livePmax = Number(window._stiLivePmax) || (_pmaxInpEl ? Number(_pmaxInpEl.value) : 0);
+    const popMax = (_livePmax > 0 && Number.isFinite(_livePmax)) ? Math.round(_livePmax) : (dm ? dm.pMax : Math.round(popNow * 1.2));
     const isti = s.isti;
     const aqPct = s.aqPct;
     const ptapCov = s.ptapCov;
@@ -254,9 +256,14 @@
     const urbTxt = s.newUrbanCells > 0
       ? `La expansión urbana desde cabeceras y centros poblados ha transformado +${s.newUrbanCells} celdas nuevas (resaltadas en coral), sellando suelo permeable y fragmentando coberturas agropecuarias.`
       : `Aún no se registra expansión urbana adicional sobre la huella base del Año 0.`;
-    const escudoTxt = s.prediosCount > 0
-      ? `Los ${s.prediosCount} predios de conservación (${s.prediosHa.toLocaleString('es-CO')} ha) operan como barrera viva protegiendo ${s.protectedCarbonT.toLocaleString('es-CO')} tC${s.blockedPredios > 0 ? ` y ya frenaron el avance urbano en ${s.blockedPredios} celdas críticas` : ''}.`
-      : `La ausencia de predios de conservación registrados deja el frente de expansión contenido únicamente por la pendiente topográfica (>35%).`;
+    const _uMeta = (window.STIDemografia && window.STIDemografia.getUrbanExpansionMeta) ? window.STIDemografia.getUrbanExpansionMeta() : null;
+    const _edgeTxt = (_uMeta && _uMeta.edgeEncroached > 0) ? ` Se detecta presión directa con invasión de borde en ${_uMeta.edgeEncroached} celdas de predios.` : '';
+    const _leapTxt = (_uMeta && _uMeta.leapfrogged > 0) ? ` La presión demográfica generó salto de barrera en ${_uMeta.leapfrogged} celdas hacia zonas externas/más altas sin protección.` : '';
+    const escudoTxt = (_uMeta && !_uMeta.prediosShieldEnabled && s.prediosCount > 0)
+      ? `ESCENARIO CONTRAFACTUAL SIN BARRERA DE PREDIOS: al desactivar la protección de los ${s.prediosCount} predios (${s.prediosHa.toLocaleString('es-CO')} ha), la huella urbana avanzó sobre ${_uMeta.prediosLostNoShield} celdas anteriormente protegidas.${_leapTxt}`
+      : (s.prediosCount > 0
+        ? `Los ${s.prediosCount} predios de conservación (${s.prediosHa.toLocaleString('es-CO')} ha) operan como barrera viva protegiendo ${s.protectedCarbonT.toLocaleString('es-CO')} tC.${_edgeTxt}${_leapTxt}`
+        : `La ausencia de predios de conservación registrados deja el frente de expansión contenido únicamente por la pendiente topográfica.${_leapTxt}`);
     const secTerritorio = `Con ${popNow.toLocaleString('es-CO')} habitantes (techo logístico ${popMax.toLocaleString('es-CO')}), el territorio sostiene ${s.forestHa.toLocaleString('es-CO')} ha de bosque${s.lostForestHa > 0 ? ` (pérdida acumulada de ${s.lostForestHa.toLocaleString('es-CO')} ha · ${s.lostCo2T.toLocaleString('es-CO')} tCO₂e)` : ''}. ${urbTxt} ${escudoTxt}`;
 
     // 4. RIESGOS SISTÉMICOS Y RUTA HACIA COLAPSO SOCIO-ECOSISTÉMICO
