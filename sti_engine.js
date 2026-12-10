@@ -682,10 +682,16 @@
     if (wt && Number.isFinite(wt.netDboKgDay)) window._stiLastNetDboKgDay = Math.round(wt.netDboKgDay);
     if (hpPec && hpPec.totalDboNetKgDay > 0 && qOutM3Day > 100) {
       const pecDboMgL = hpPec.totalDboNetKgDay / (qOutM3Day / 1000);
-      const odDropPec = Math.min(5.5, pecDboMgL * 0.14);
       if (Number.isFinite(wt.odMgL)) {
-        wt.odMgL = Math.max(0.3, wt.odMgL - odDropPec);
-        wt.riverOdScore = Math.max(0, Math.min(100, (wt.odMgL / 8.0) * 100));
+        // [v7.0.2] Integrar carga pecuaria en la curva exponencial Streeter-Phelps
+        const _odSat = Math.max(6.8, 8.25 - 0.16 * (clim && clim.tempAdd ? clim.tempAdd : 0));
+        const _hasDbo = Number.isFinite(wt.dboMgL);
+        const _totDbo = _hasDbo ? Math.max(0, wt.dboMgL + pecDboMgL) : pecDboMgL;
+        if (_hasDbo) wt.dboMgL = _totDbo;
+        wt.odMgL = _hasDbo
+          ? Math.max(0.8, Math.min(8.6, _odSat - (_odSat - 0.8) * (1 - Math.exp(-_totDbo / 32.0))))
+          : Math.max(0.3, wt.odMgL - Math.min(5.5, pecDboMgL * 0.14));
+        wt.riverOdScore = Math.max(0, Math.min(100, ((wt.odMgL - 1.5) / 6.5) * 100));
       } else if (Number.isFinite(wt.od)) {
         wt.od = Math.max(0.3, wt.od - odDropPec);
         wt.riverOdScore = Math.max(0, Math.min(100, (wt.od / 8.0) * 100));
@@ -817,7 +823,8 @@
       const c = Math.floor(Math.random() * SCOLS);
       if (stiGrid[r][c] !== 4) continue;
       const idx = r * SCOLS + c;
-      if (legalMask && legalMask[idx]) continue; // Escudo legal inviolable (100%)
+      const _legChkCut = document.getElementById('stiLegalShieldToggle');
+      if ((!_legChkCut || _legChkCut.checked) && legalMask && legalMask[idx]) continue; // Escudo legal inviolable (100%)
       if (predioMask && predioMask[idx] && Math.random() < volResProb) continue; // Escudo PSA / conservación
       stiGrid[r][c] = 0;
       left--;
@@ -1523,6 +1530,7 @@
     // Capas vectoriales reales de Supabase (red drenaje, bocatomas, cabeceras, centros) + contorno
     if (Supa && Supa.getActiveBasin()) {
       if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH);
+      if (window.STIAreasProtegidas && window.STIAreasProtegidas.renderOverlay) window.STIAreasProtegidas.renderOverlay(ctx, ox, oy, mapW, mapH);
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
     }
     // Pozos subterraneos reales RURH (AMVA + CORPOURABA + CORANTIOQUIA) en vista Acuifero + Pozos

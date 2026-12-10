@@ -208,6 +208,13 @@
 
   function extractBounds(ab) {
     if (!ab) return null;
+    const _vp0 = ab.viewport;
+    if (_vp0 && Number.isFinite(Number(_vp0.vxMin)) && Number.isFinite(Number(_vp0.spanX)) &&
+        Number.isFinite(Number(_vp0.vyMax)) && Number.isFinite(Number(_vp0.spanY)) &&
+        Number(_vp0.spanX) > 0 && Number(_vp0.spanY) > 0) {
+      const _x0 = Number(_vp0.vxMin), _y1 = Number(_vp0.vyMax);
+      return [_x0, _y1 - Number(_vp0.spanY), _x0 + Number(_vp0.spanX), _y1];
+    }
     if (Array.isArray(ab.bbox) && ab.bbox.length === 4) {
       return ab.bbox.map(Number);
     }
@@ -302,6 +309,213 @@
     return 'allow';
   }
 
+  // ================= [v7.0.2] RENDERIZADO VECTORIAL SIDAP SOBRE CANVAS =================
+  const _hatchCache = new Map();
+  let _labelCacheKey = '';
+  const _labelCache = new Map();
+
+  function _getCategoryStyle(props) {
+    const cat = String((props && (props.categoria || props.CATEGORIA || props.tipo)) || '').toLowerCase();
+    if (/p[aá]ramo/.test(cat)) {
+      return { stroke: '#38bdf8', fill: 'rgba(56,189,248,0.19)', hatch: 'rgba(186,230,253,0.62)' };
+    }
+    if (/reserva\s+forestal/.test(cat)) {
+      return { stroke: '#4ade80', fill: 'rgba(34,197,94,0.18)', hatch: 'rgba(187,247,208,0.58)' };
+    }
+    if (/parque\s+natural|recreaci[oó]n|ecol[oó]gico/.test(cat)) {
+      return { stroke: '#2dd4bf', fill: 'rgba(20,184,166,0.22)', hatch: 'rgba(153,246,228,0.62)' };
+    }
+    if (/iniciativa|amortiguamiento/.test(cat)) {
+      return { stroke: '#a3e635', fill: 'rgba(132,204,22,0.15)', hatch: 'rgba(217,249,157,0.55)' };
+    }
+    return { stroke: '#10f5a8', fill: 'rgba(16,185,129,0.18)', hatch: 'rgba(110,231,183,0.58)' };
+  }
+
+  function _getHatchPattern(ctx, color) {
+    if (_hatchCache.has(color)) return _hatchCache.get(color);
+    const tile = document.createElement('canvas');
+    tile.width = 12;
+    tile.height = 12;
+    const tctx = tile.getContext('2d');
+    if (!tctx) return null;
+    tctx.strokeStyle = 'rgba(2, 24, 20, 0.42)';
+    tctx.lineWidth = 2.4;
+    tctx.beginPath();
+    tctx.moveTo(-3, 12); tctx.lineTo(12, -3);
+    tctx.moveTo(3, 18);  tctx.lineTo(18, 3);
+    tctx.stroke();
+    tctx.strokeStyle = color;
+    tctx.lineWidth = 1.25;
+    tctx.beginPath();
+    tctx.moveTo(-3, 12); tctx.lineTo(12, -3);
+    tctx.moveTo(3, 18);  tctx.lineTo(18, 3);
+    tctx.stroke();
+    const pat = ctx.createPattern(tile, 'repeat');
+    if (pat) _hatchCache.set(color, pat);
+    return pat;
+  }
+
+  function _traceGeomPath(ctx, geom, toX, toY) {
+    if (!geom) return 0;
+    if (geom.type === 'Feature') return _traceGeomPath(ctx, geom.geometry, toX, toY);
+    if (geom.type === 'FeatureCollection' && Array.isArray(geom.features)) {
+      let n = 0;
+      for (const ft of geom.features) n += _traceGeomPath(ctx, ft, toX, toY);
+      return n;
+    }
+    const polys = geom.type === 'Polygon' ? [geom.coordinates]
+      : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
+    let ringsDrawn = 0;
+    for (const poly of polys) {
+      if (!Array.isArray(poly)) continue;
+      for (const ring of poly) {
+        if (!Array.isArray(ring) || ring.length < 3) continue;
+        ctx.moveTo(toX(ring[0][0]), toY(ring[0][1]));
+        for (let i = 1; i < ring.length; i++) {
+          ctx.lineTo(toX(ring[i][0]), toY(ring[i][1]));
+        }
+        ctx.closePath();
+        ringsDrawn++;
+      }
+    }
+    return ringsDrawn;
+  }
+
+  function _clipToBasin(ctx, ab, toX, toY, ox, oy, mapW, mapH) {
+    ctx.beginPath();
+    ctx.rect(ox, oy, mapW, mapH);
+    ctx.clip();
+    if (!ab) return;
+    const rawG = ab.geometry || ab.geom || ab.boundary || ab.contour ||
+      (ab.feature && ab.feature.geometry) || ab.geojson ||
+      (Array.isArray(ab.rings) ? { type: 'Polygon', coordinates: ab.rings } : null);
+    if (!rawG) return;
+    ctx.beginPath();
+    if (_traceGeomPath(ctx, rawG, toX, toY) > 0) {
+      ctx.clip('evenodd');
+    }
+  }
+
+  function _findLabelPoint(f, fid, visMinX, visMinY, visMaxX, visMaxY) {
+    if (_labelCacheKey !== lastMaskKey) {
+      _labelCacheKey = lastMaskKey;
+      _labelCache.clear();
+    }
+    if (_labelCache.has(fid)) return _labelCache.get(fid);
+    const midX = (visMinX + visMaxX) * 0.5;
+    const midY = (visMinY + visMaxY) * 0.5;
+    let best = null;
+    if (pointInGeometry(midX, midY, f.geometry)) {
+      best = [midX, midY];
+    } else {
+      let bestDist = Infinity;
+      const nx = 7, ny = 5;
+      for (let iy = 1; iy <= ny; iy++) {
+        const y = visMinY + (iy / (ny + 1)) * (visMaxY - visMinY);
+        for (let ix = 1; ix <= nx; ix++) {
+          const x = visMinX + (ix / (nx + 1)) * (visMaxX - visMinX);
+          if (!pointInGeometry(x, y, f.geometry)) continue;
+          const d = (x - midX) * (x - midX) + (y - midY) * (y - midY);
+          if (d < bestDist) { bestDist = d; best = [x, y]; }
+        }
+      }
+    }
+    _labelCache.set(fid, best);
+    return best;
+  }
+
+  function getBasinMaskArray(ab, total) {
+    if (!ab) return null;
+    const cand = ab.mask || ab.basinMask || ab.insideMask || ab.cellMask;
+    if (cand && cand.length === total) return cand;
+    return null;
+  }
+
+  function renderOverlay(ctx, ox, oy, mapW, mapH, activeBasin) {
+    if (!showLayer || !ctx || !(mapW > 0) || !(mapH > 0)) return;
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    if (!ab || !rawCollection || !Array.isArray(rawCollection.features)) return;
+    const cN = Number(ab.cols) || 200;
+    const rN = Number(ab.rows) || 100;
+    buildLegalMask(cN, rN, ab);
+    if (!basinFeatures.length) return;
+
+    const bounds = extractBounds(ab);
+    if (!bounds) return;
+    const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
+    const spanX = bMaxX - bMinX, spanY = bMaxY - bMinY;
+    if (!(spanX > 0) || !(spanY > 0)) return;
+
+    const toX = lon => ox + ((lon - bMinX) / spanX) * mapW;
+    const toY = lat => oy + ((bMaxY - lat) / spanY) * mapH;
+    const legChk = document.getElementById('stiLegalShieldToggle');
+    const enforced = !legChk || legChk.checked;
+
+    ctx.save();
+    _clipToBasin(ctx, ab, toX, toY, ox, oy, mapW, mapH);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (!enforced) ctx.globalAlpha = 0.55;
+
+    for (const f of basinFeatures) {
+      if (!f || !f.geometry) continue;
+      const st = _getCategoryStyle(f.properties);
+      ctx.beginPath();
+      if (_traceGeomPath(ctx, f.geometry, toX, toY) === 0) continue;
+      if (enforced) {
+        ctx.fillStyle = st.fill;
+        ctx.fill('evenodd');
+        const pat = _getHatchPattern(ctx, st.hatch);
+        if (pat) {
+          ctx.fillStyle = pat;
+          ctx.fill('evenodd');
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(2, 20, 18, 0.88)';
+      ctx.lineWidth = enforced ? 3.2 : 2.2;
+      ctx.stroke();
+
+      ctx.setLineDash(enforced ? [6, 3] : [4, 4]);
+      ctx.strokeStyle = enforced ? st.stroke : '#fb7185';
+      ctx.lineWidth = enforced ? 1.8 : 1.4;
+      ctx.stroke();
+    }
+
+    ctx.setLineDash([]);
+    ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const drawnBoxes = [];
+    for (let i = 0; i < basinFeatures.length; i++) {
+      const f = basinFeatures[i];
+      const bb = f._bbox || (f._bbox = featureBBox(f.geometry));
+      const vx0 = Math.max(bMinX, bb[0]), vy0 = Math.max(bMinY, bb[1]);
+      const vx1 = Math.min(bMaxX, bb[2]), vy1 = Math.min(bMaxY, bb[3]);
+      const pw = Math.abs(toX(vx1) - toX(vx0));
+      const ph = Math.abs(toY(vy0) - toY(vy1));
+      if (pw < 34 || ph < 16) continue;
+      const pt = _findLabelPoint(f, i, vx0, vy0, vx1, vy1);
+      if (!pt) continue;
+      const rawName = String((f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.categoria)) || '').trim();
+      if (!rawName) continue;
+      const shortName = rawName.length > 30 ? rawName.slice(0, 29).trim() + '…' : rawName;
+      const label = (enforced ? '🛡️ ' : '⚖️ ') + shortName;
+      const lx = toX(pt[0]), ly = toY(pt[1]);
+      const tw = ctx.measureText(label).width + 6;
+      const th = 13;
+      const overlap = drawnBoxes.some(b => Math.abs(b[0] - lx) < (b[2] + tw) * 0.45 && Math.abs(b[1] - ly) < (b[3] + th) * 0.65);
+      if (overlap) continue;
+      drawnBoxes.push([lx, ly, tw, th]);
+      ctx.lineWidth = 3.0;
+      ctx.strokeStyle = 'rgba(2, 18, 16, 0.92)';
+      ctx.strokeText(label, lx, ly);
+      ctx.fillStyle = enforced ? '#a7f3d0' : '#fecdd3';
+      ctx.fillText(label, lx, ly);
+    }
+    ctx.restore();
+  }
+
   function injectUI() {
     if (document.getElementById('stiAreasProtBox')) return;
     const anchor = document.getElementById('stiHidroPecBox') || document.getElementById('btnOpenGNW');
@@ -312,7 +526,7 @@
     box.style.cssText = 'margin-top:7px; padding:6px 7px; border:1px solid rgba(16,185,129,0.42); border-radius:6px; background:rgba(6,78,59,0.22); font-size:0.70rem;';
     box.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; color:#34d399; font-weight:700;">
-        <span>🛡️ Áreas Protegidas (Escudo Legal · v6.1)</span>
+        <span>🛡️ Áreas Protegidas (SIDAP · v7.0)</span>
         <label style="font-weight:400; color:#cbd5e1; cursor:pointer;">
           <input type="checkbox" id="stiShowAPChk" checked /> Ver
         </label>
@@ -348,41 +562,64 @@
       st.textContent = 'Sin cargar AreasProtegidasSIDAP.json';
       return;
     }
-    const protectedCells = legalMask ? legalMask.reduce((a, b) => a + b, 0) : 0;
+    const _abUi = window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin();
+    const _bMask = legalMask ? getBasinMaskArray(_abUi, legalMask.length) : null;
+    let protectedCells = 0, _basinTotal = 0;
+    if (legalMask) {
+      for (let i = 0; i < legalMask.length; i++) {
+        if (!_bMask || _bMask[i]) {
+          _basinTotal++;
+          if (legalMask[i]) protectedCells++;
+        }
+      }
+    }
     const names = basinFeatures
       .map(f => (f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.Nombre || f.properties.ap_nombre || f.properties.categoria)) || '')
       .filter(Boolean);
     const uniq = [...new Set(names)].slice(0, 3);
     st.innerHTML = basinFeatures.length
-      ? `<strong>${basinFeatures.length} polígonos legales</strong> (${protectedCells} celdas blindadas 100%)${uniq.length ? `<br><span style="color:#cbd5e1;">${uniq.join(' · ')}</span>` : ''}`
+      ? `<strong>${basinFeatures.length} polígonos legales</strong> (${protectedCells} celdas${_bMask && _basinTotal > 0 ? ' · ' + ((protectedCells / _basinTotal) * 100).toFixed(1) + '%' : ''} blindadas 100%)${uniq.length ? `<br><span style="color:#cbd5e1;">${uniq.join(' · ')}</span>` : ''}`
       : 'Sin polígonos de Áreas Protegidas interceptando esta cuenca.';
   }
 
   async function init() {
     injectUI();
-    try {
-      await ensureLoaded();
-      buildMaskForActiveBasin();
-    } catch (err) {
-      console.warn('[v6.1 Áreas Protegidas]', err);
-      const st = document.getElementById('stiAPStatus');
-      if (st) st.textContent = `No se pudo cargar GeoJSON: ${err.message}`;
-    }
 
-    window.addEventListener('sti:demo-calibrated', () => {
-      ensureLoaded().then(buildMaskForActiveBasin).catch(() => {});
-    });
+    const _rebuildAndDraw = () => {
+      buildMaskForActiveBasin();
+      if (window.App && window.App.render) window.App.render();
+    };
 
     window.STIAreasProtegidas = {
       isVisible: () => showLayer,
+      setVisible: v => {
+        showLayer = !!v;
+        const chk = document.getElementById('stiShowAPChk');
+        if (chk) chk.checked = showLayer;
+        if (window.App && window.App.render) window.App.render();
+      },
       getBasinFeatures: () => basinFeatures,
       getMask: () => ({ mask: legalMask, cols: maskCols, rows: maskRows }),
       buildLegalMask,
+      renderOverlay,
       isLegalProtectedCell: (c, r) => Boolean(legalMask && c >= 0 && c < maskCols && r >= 0 && r < maskRows && legalMask[r * maskCols + c] === 1),
       getVoluntaryResistancePct: () => voluntaryResistancePct,
       evaluateUrbanRule,
-      refresh: () => ensureLoaded().then(buildMaskForActiveBasin)
+      refresh: () => ensureLoaded().then(_rebuildAndDraw)
     };
+
+    window.addEventListener('sti:demo-calibrated', () => {
+      ensureLoaded().then(_rebuildAndDraw).catch(() => {});
+    });
+
+    try {
+      await ensureLoaded();
+      _rebuildAndDraw();
+    } catch (err) {
+      console.warn('[v7.0.2 SIDAP]', err);
+      const st = document.getElementById('stiAPStatus');
+      if (st) st.textContent = `No se pudo cargar AreasProtegidasSIDAP.json: ${err.message}`;
+    }
   }
 
   if (document.readyState === 'loading') {
