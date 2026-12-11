@@ -74,6 +74,14 @@
     return { bg: 'rgba(16,185,129,0.20)', bd: '#10b981', fg: '#a7f3d0' };
   }
 
+  function predTipoColors(tipo) {
+    const t = norm(tipo);
+    if (t.includes('compra') || t.includes('adquisic')) return { bg: 'rgba(13,148,136,0.22)', bd: '#2dd4bf', fg: '#ccfbf1' };
+    if (t.includes('psa') || t.includes('pago') || t.includes('acuerdo')) return { bg: 'rgba(22,163,74,0.22)', bd: '#4ade80', fg: '#dcfce7' };
+    if (t.includes('restaurac') || t.includes('aislamiento')) return { bg: 'rgba(56,189,248,0.20)', bd: '#38bdf8', fg: '#bae6fd' };
+    return { bg: 'rgba(245,158,11,0.18)', bd: '#f59e0b', fg: '#fde68a' };
+  }
+
   function levelBadgeColors(niv) {
     const u = norm(niv);
     if (u.includes('nacional')) return { bg: 'rgba(245,158,11,0.20)', bd: '#f59e0b', fg: '#fde68a' };
@@ -121,7 +129,7 @@
       const municipio = cleanName(pickProp(p, ['municipio', 'mpio', 'nom_mpio', 'mpio_cnmbr', 'ciudad'], ''));
       const vereda = cleanName(pickProp(p, ['vereda', 'nom_vereda', 'corregimiento', 'sector', 'localidad', 'microcuenca', 'cuenca'], ''));
       const tipo = cleanName(pickProp(p, ['tipo', 'estrategia', 'mecanismo', 'modalidad', 'programa', 'categoria', 'intervencion', 'accion', 'proyecto', 'linea', 'figura'], ''));
-      const estado = cleanName(pickProp(p, ['estado', 'vigencia', 'fase', 'situacion', 'convenio', 'acuerdo', 'aliado', 'fuente', 'car'], ''));
+      const estado = cleanName(pickProp(p, ['entidad', 'estado', 'vigencia', 'fase', 'situacion', 'convenio', 'acuerdo', 'aliado', 'fuente', 'car'], ''));
       const anio = pickNum(p, ['anio', 'ano', 'year', 'anio_firma', 'anio_ingreso', 'anio_intervencion']);
       let area = pickNum(p, ['area_ha', 'area_predio_ha', 'area_total_ha', 'area_intervenida_ha', 'area_conservacion_ha', 'hectareas', 'ha']);
       if (area <= 0) {
@@ -200,7 +208,7 @@
       activeTab = 'predios_basin';
       const { rows } = getFiltered(data);
       activeTab = savedTab;
-      headers = ['Nombre', 'Codigo', 'Municipio', 'Vereda_Sector', 'Tipo_Estrategia', 'Estado_Convenio', 'Anio', 'Area_Ha'];
+      headers = ['Nombre', 'Codigo', 'Municipio', 'Vereda_Sector', 'Tipo_Estrategia', 'Entidad_Estado', 'Anio', 'Area_Ha'];
       lines = rows.map(r => [r.nombre, r.codigo, r.municipio, r.vereda, r.tipo, r.estado, r.anio || '', r.area.toFixed(2)]);
       fname = 'Predios_Conservacion_' + bSlug + '.csv';
     }
@@ -392,7 +400,8 @@
         const showMun = base.some(r => r.municipio);
         const showVer = base.some(r => r.vereda);
         const showTipo = base.some(r => r.tipo);
-        const showEst = base.some(r => r.estado || r.anio);
+        const _estCnt = base.filter(r => r.estado || r.anio).length;
+        const showEst = _estCnt > 0 && (_estCnt / Math.max(1, base.length)) >= 0.01;
         const cap = rows.length > 500 ? 500 : rows.length;
         const colSpan = 1 + (showMun ? 1 : 0) + (showVer ? 1 : 0) + (showTipo ? 1 : 0) + (showEst ? 1 : 0);
         bodyHtml = `<table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -401,7 +410,7 @@
             ${showMun ? thSort('Municipio', 'municipio', false) : ''}
             ${showVer ? thSort('Vereda / Sector', 'vereda', false) : ''}
             ${showTipo ? thSort('Tipo / Estrategia', 'tipo', false) : ''}
-            ${showEst ? thSort('Estado / Año', 'estado', false) : ''}
+            ${showEst ? thSort('Entidad / Estado', 'estado', false) : ''}
             ${thSort('Área (ha)', 'area', true)}
           </tr></thead>
           <tbody>${rows.slice(0, cap).map(r => `<tr style="border-bottom:1px solid rgba(51,65,85,0.65);">
@@ -411,7 +420,7 @@
             </td>
             ${showMun ? `<td style="padding:7.5px 10px;color:#e2e8f0;">${esc(r.municipio || '—')}</td>` : ''}
             ${showVer ? `<td style="padding:7.5px 10px;color:#cbd5e1;">${esc(r.vereda || '—')}</td>` : ''}
-            ${showTipo ? `<td style="padding:7.5px 10px;">${r.tipo ? `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:600;background:rgba(245,158,11,0.18);border:1px solid #f59e0b;color:#fde68a;">${esc(r.tipo)}</span>` : '<span style="color:#64748b;">—</span>'}</td>` : ''}
+            ${showTipo ? `<td style="padding:7.5px 10px;">${(() => { if (!r.tipo) return '<span style="color:#64748b;">—</span>'; const pc = predTipoColors(r.tipo); return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:600;background:${pc.bg};border:1px solid ${pc.bd};color:${pc.fg};">${esc(r.tipo)}</span>`; })()}</td>` : ''}
             ${showEst ? `<td style="padding:7.5px 10px;color:#cbd5e1;font-size:11px;">${esc([r.estado, r.anio || ''].filter(Boolean).join(' · ') || '—')}</td>` : ''}
             <td style="padding:7.5px 10px;text-align:right;color:#fcd34d;font-weight:700;font-variant-numeric:tabular-nums;">${fmtHa(r.area, 2)}</td>
           </tr>`).join('')}</tbody>

@@ -1287,6 +1287,7 @@
     const s = lastSnapshot;
     const clim = s.clim;
     window._stiActiveView = stiView;
+    if (Number.isFinite(s.totalPop) && s.totalPop > 0) window._stiLivePop = s.totalPop;
     window._stiLiveClimate = clim;
     try {
       const _limCand = s.limiting || s.limitingStave || s.limitStave || s.minStave || s.weakest ||
@@ -2216,7 +2217,7 @@
       <div class="kpi">
         <div class="label">Población · DHS DensUrbam</div>
         <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;">· ${s.densMetrics.pisos} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
-        <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} hab/ha · ${fmtNum(s.children08)} niños</div>
+        <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} (act. ${s.densMetrics.curDens.toFixed(1)}) hab/ha · ${fmtNum(s.children08)} niños</div>
       </div>
       <div class="kpi">
         <div class="label">PTAP · Acuífero</div>

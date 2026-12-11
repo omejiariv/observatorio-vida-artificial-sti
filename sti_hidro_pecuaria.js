@@ -169,13 +169,22 @@
     const qRurh = readRurhM3s();
 
     const demoSum = window.STIDemografia && window.STIDemografia.getSummary && window.STIDemografia.getSummary();
-    const pop = (window.STIDemografia && window.STIDemografia.getPopulationAtSimYear && window.STIDemografia.getPopulationAtSimYear(simYear))
-      || (demoSum && demoSum.p2026) || 0;
+    const popBase = (demoSum && Number(demoSum.p2026) > 0)
+      ? Number(demoSum.p2026)
+      : ((window.STIDemografia && window.STIDemografia.getPopulationAtSimYear && window.STIDemografia.getPopulationAtSimYear(0)) || 0);
+    const popCurve = (window.STIDemografia && window.STIDemografia.getPopulationAtSimYear && window.STIDemografia.getPopulationAtSimYear(simYear))
+      || popBase || 0;
+    const pop = (simYear > 0 && Number.isFinite(window._stiLivePop) && window._stiLivePop > 0)
+      ? window._stiLivePop
+      : popCurve;
+    const qDomBase = (popBase * 145.0) / 86400000.0;
     const qDom = (pop * 145.0) / 86400000.0;
+    const qDomGrowth = simYear > 0 ? Math.max(0, qDom - qDomBase) : 0;
 
     const pec = getLivestockAtYear(simYear);
     const qPec = pec.totalWaterM3s;
-    const qDemTotal = Math.max(qRurh, qDom + qPec) + Math.min(qRurh, qDom + qPec) * 0.25;
+    const qDemBase = Math.max(qRurh, qDomBase + qPec) + Math.min(qRurh, qDomBase + qPec) * 0.25;
+    const qDemTotal = qDemBase + qDomGrowth;
     const iuaPct = (qDemTotal / qDisp) * 100;
 
     let iuaCat = 'Muy Bajo', iuaColor = '#34d399';
