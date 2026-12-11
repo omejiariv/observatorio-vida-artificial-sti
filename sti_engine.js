@@ -1592,32 +1592,48 @@
       if (_abCur) {
         ctx.save();
         if (Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH)) {
-          ctx.fillStyle = '#0f1b2e';
+          ctx.fillStyle = '#0b1629';
           ctx.fillRect(ox, oy, mapW, mapH);
         }
         ctx.restore();
-        const nApRaw = (window.STIAreasProtegidas && window.STIAreasProtegidas.renderOverlay)
-          ? (window.STIAreasProtegidas.renderOverlay(ctx, ox, oy, mapW, mapH, _abCur, true) || 0) : 0;
-        const _apSt = (window.STIAreasProtegidas && window.STIAreasProtegidas.getFeatureBasinStats)
-          ? window.STIAreasProtegidas.getFeatureBasinStats(_abCur) : null;
+        const _apMod = window.STIAreasProtegidas;
+        const nApRaw = (_apMod && _apMod.renderOverlay)
+          ? (_apMod.renderOverlay(ctx, ox, oy, mapW, mapH, _abCur, { forceShow: true, clean: true, drawLabels: false }) || 0) : 0;
+        const _apSt = (_apMod && _apMod.getFeatureBasinStats) ? _apMod.getFeatureBasinStats(_abCur) : null;
         const nAp = (_apSt && Number.isFinite(_apSt.insideCount)) ? _apSt.insideCount : nApRaw;
         const nPr = (window.STICapasExt && window.STICapasExt.renderPrediosOnly)
           ? (window.STICapasExt.renderPrediosOnly(ctx, ox, oy, mapW, mapH) || 0) : 0;
-        const _ovCons = { drenaje: true, cabeceras: false, centros: false, bocatomas: false };
+        const _ovCons = { drenaje: true, cabeceras: false, centros: false, bocatomas: false, fineStreams: true };
         window._stiOverlayVisOverride = _ovCons;
         try {
           if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH, _ovCons);
         } finally {
           window._stiOverlayVisOverride = null;
         }
+        ctx.save();
+        ctx.globalAlpha = 0.72;
         Supa.renderContour(ctx, ox, oy, mapW, mapH);
+        ctx.restore();
+        if (_apMod && _apMod.renderLabels) {
+          _apMod.renderLabels(ctx, ox, oy, mapW, mapH, _abCur, { forceShow: true, clean: true });
+        }
+        const _hasParamo = Boolean(_apMod && _apMod.getBasinFeatures && _apMod.getBasinFeatures().some((f, idx) => {
+          const uid = _apMod.getFeatureUid ? _apMod.getFeatureUid(f, idx) : '';
+          const fst = _apSt && _apSt.byUid ? _apSt.byUid[uid] : null;
+          if (fst && !fst.inBasin) return false;
+          return /p[aá]ramo/i.test(String((f && f.properties && (f.properties.categoria || f.properties.CATEGORIA)) || ''));
+        }));
         const lyrs = (Supa.getActiveLayers && Supa.getActiveLayers()) || {};
         const nRed = Array.isArray(lyrs.red_drenaje) ? lyrs.red_drenaje.length : 0;
-        _drawThemedLegend([
-          { fill: 'rgba(16,185,129,0.40)', stroke: '#10f5a8', text: `SIDAP (${nAp})` },
-          { fill: 'rgba(245,158,11,0.55)', stroke: '#fbbf24', text: `Predios interv. (${nPr})` },
+        const _legItems = [
+          { fill: 'rgba(16,185,129,0.42)', stroke: 'rgba(52,211,153,0.85)', text: _hasParamo ? `SIDAP / DMI (${nAp})` : `SIDAP (${nAp})` }
+        ];
+        if (_hasParamo) _legItems.push({ fill: 'rgba(56,189,248,0.46)', stroke: 'rgba(125,211,252,0.85)', text: 'Páramo' });
+        _legItems.push(
+          { fill: 'rgba(251,191,36,0.82)', stroke: 'rgba(251,191,36,0.82)', text: `Predios interv. (${nPr})` },
           { kind: 'line', stroke: '#7dd3fc', text: `Red hídrica (${nRed} tramos)` }
-        ]);
+        );
+        _drawThemedLegend(_legItems);
       } else {
         ctx.save();
         ctx.fillStyle = '#cbd5e1';
@@ -1633,7 +1649,7 @@
       if (_abCur) {
         ctx.save();
         if (Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH)) {
-          ctx.fillStyle = '#0f1b2e';
+          ctx.fillStyle = '#0b1629';
           ctx.fillRect(ox, oy, mapW, mapH);
         }
         ctx.restore();

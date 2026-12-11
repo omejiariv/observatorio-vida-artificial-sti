@@ -369,8 +369,9 @@
       for (const d of activeLayers.red_drenaje) {
         if (!d.nombre && d.geom) traceGeoJSON(ctx, d.geom, toX, toY);
       }
-      ctx.strokeStyle = _isThemed ? 'rgba(56, 189, 248, 0.78)' : 'rgba(56, 189, 248, 0.55)';
-      ctx.lineWidth = _isThemed ? 1.05 : 0.85;
+      const _fine = Boolean(_ov && _ov.fineStreams);
+      ctx.strokeStyle = _fine ? 'rgba(56, 189, 248, 0.36)' : (_isThemed ? 'rgba(56, 189, 248, 0.78)' : 'rgba(56, 189, 248, 0.55)');
+      ctx.lineWidth = _fine ? 0.5 : (_isThemed ? 1.05 : 0.85);
       ctx.stroke();
 
       // Cauces nombrados (trazo principal)
@@ -378,8 +379,8 @@
       for (const d of activeLayers.red_drenaje) {
         if (d.nombre && d.geom) traceGeoJSON(ctx, d.geom, toX, toY);
       }
-      ctx.strokeStyle = _isThemed ? 'rgba(186, 230, 253, 0.98)' : 'rgba(125, 211, 252, 0.92)';
-      ctx.lineWidth = _isThemed ? 1.85 : 1.45;
+      ctx.strokeStyle = _fine ? 'rgba(125, 211, 252, 0.88)' : (_isThemed ? 'rgba(186, 230, 253, 0.98)' : 'rgba(125, 211, 252, 0.92)');
+      ctx.lineWidth = _fine ? 1.15 : (_isThemed ? 1.85 : 1.45);
       ctx.stroke();
     }
 

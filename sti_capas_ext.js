@@ -393,8 +393,8 @@
       }
       ctx.fillStyle = 'rgba(16, 185, 129, 0.38)';
       ctx.fill();
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+      ctx.lineWidth = 0.5;
       ctx.stroke();
     }
 
@@ -424,14 +424,13 @@
       }
     }
     if (drawn > 0) {
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.52)';
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
       ctx.fill('evenodd');
-      ctx.strokeStyle = 'rgba(28, 16, 4, 0.86)';
-      ctx.lineWidth = 2.1;
-      ctx.stroke();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1.25;
-      ctx.stroke();
+      if (drawn <= 80) {
+        ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
+        ctx.lineWidth = 0.45;
+        ctx.stroke();
+      }
     }
     ctx.restore();
     return drawn;

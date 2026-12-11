@@ -314,41 +314,51 @@
   let _labelCacheKey = '';
   const _labelCache = new Map();
 
-  function _getCategoryStyle(props) {
+  function _getCategoryStyle(props, cleanMode) {
     const cat = String((props && (props.categoria || props.CATEGORIA || props.tipo)) || '').toLowerCase();
     if (/p[aá]ramo/.test(cat)) {
-      return { stroke: '#38bdf8', fill: 'rgba(56,189,248,0.19)', hatch: 'rgba(186,230,253,0.62)' };
+      return cleanMode
+        ? { stroke: 'rgba(125,211,252,0.80)', fill: 'rgba(56,189,248,0.34)', hatch: null, label: '#bae6fd' }
+        : { stroke: '#38bdf8', fill: 'rgba(56,189,248,0.18)', hatch: 'rgba(186,230,253,0.45)', label: '#bae6fd' };
     }
     if (/reserva\s+forestal/.test(cat)) {
-      return { stroke: '#4ade80', fill: 'rgba(34,197,94,0.18)', hatch: 'rgba(187,247,208,0.58)' };
+      return cleanMode
+        ? { stroke: 'rgba(134,239,172,0.70)', fill: 'rgba(34,197,94,0.28)', hatch: null, label: '#bbf7d0' }
+        : { stroke: '#4ade80', fill: 'rgba(34,197,94,0.16)', hatch: 'rgba(187,247,208,0.42)', label: '#bbf7d0' };
     }
     if (/parque\s+natural|recreaci[oó]n|ecol[oó]gico/.test(cat)) {
-      return { stroke: '#2dd4bf', fill: 'rgba(20,184,166,0.22)', hatch: 'rgba(153,246,228,0.62)' };
+      return cleanMode
+        ? { stroke: 'rgba(94,234,212,0.75)', fill: 'rgba(20,184,166,0.32)', hatch: null, label: '#99f6e4' }
+        : { stroke: '#2dd4bf', fill: 'rgba(20,184,166,0.20)', hatch: 'rgba(153,246,228,0.45)', label: '#99f6e4' };
     }
     if (/iniciativa|amortiguamiento/.test(cat)) {
-      return { stroke: '#a3e635', fill: 'rgba(132,204,22,0.15)', hatch: 'rgba(217,249,157,0.55)' };
+      return cleanMode
+        ? { stroke: 'rgba(190,242,100,0.65)', fill: 'rgba(132,204,22,0.22)', hatch: null, label: '#d9f99d' }
+        : { stroke: '#a3e635', fill: 'rgba(132,204,22,0.14)', hatch: 'rgba(217,249,157,0.40)', label: '#d9f99d' };
     }
-    return { stroke: '#10f5a8', fill: 'rgba(16,185,129,0.18)', hatch: 'rgba(110,231,183,0.58)' };
+    return cleanMode
+      ? { stroke: 'rgba(52,211,153,0.68)', fill: 'rgba(16,185,129,0.27)', hatch: null, label: '#a7f3d0' }
+      : { stroke: '#10f5a8', fill: 'rgba(16,185,129,0.16)', hatch: 'rgba(110,231,183,0.42)', label: '#a7f3d0' };
   }
 
   function _getHatchPattern(ctx, color) {
     if (_hatchCache.has(color)) return _hatchCache.get(color);
     const tile = document.createElement('canvas');
-    tile.width = 12;
-    tile.height = 12;
+    tile.width = 15;
+    tile.height = 15;
     const tctx = tile.getContext('2d');
     if (!tctx) return null;
     tctx.strokeStyle = 'rgba(2, 24, 20, 0.42)';
-    tctx.lineWidth = 2.4;
+    tctx.lineWidth = 1.4;
     tctx.beginPath();
-    tctx.moveTo(-3, 12); tctx.lineTo(12, -3);
-    tctx.moveTo(3, 18);  tctx.lineTo(18, 3);
+    tctx.moveTo(-3, 15); tctx.lineTo(15, -3);
+    tctx.moveTo(3, 21);  tctx.lineTo(21, 3);
     tctx.stroke();
     tctx.strokeStyle = color;
-    tctx.lineWidth = 1.25;
+    tctx.lineWidth = 0.85;
     tctx.beginPath();
-    tctx.moveTo(-3, 12); tctx.lineTo(12, -3);
-    tctx.moveTo(3, 18);  tctx.lineTo(18, 3);
+    tctx.moveTo(-3, 15); tctx.lineTo(15, -3);
+    tctx.moveTo(3, 21);  tctx.lineTo(21, 3);
     tctx.stroke();
     const pat = ctx.createPattern(tile, 'repeat');
     if (pat) _hatchCache.set(color, pat);
@@ -446,7 +456,133 @@
     return null;
   }
 
-  function renderOverlay(ctx, ox, oy, mapW, mapH, activeBasin, forceShow) {
+  function _sortedFeaturesForDraw(list) {
+    return list.slice().sort((a, b) => {
+      const pa = (a && a.properties) || {}, pb = (b && b.properties) || {};
+      const aa = Number(pa.SHAPE_Area ?? pa.shape_area ?? pa.area_ha ?? 0);
+      const ab = Number(pb.SHAPE_Area ?? pb.shape_area ?? pb.area_ha ?? 0);
+      return ab - aa;
+    });
+  }
+
+  function _findInteriorBasinLabelPoint(f, fid, ab, bounds, cN, rN, visMinX, visMinY, visMaxX, visMaxY) {
+    const cacheKey = lastMaskKey + '_in_' + fid;
+    if (_labelCacheKey !== lastMaskKey) {
+      _labelCacheKey = lastMaskKey;
+      _labelCache.clear();
+    }
+    if (_labelCache.has(cacheKey)) return _labelCache.get(cacheKey);
+    const bMask = getBasinMaskArray(ab, cN * rN);
+    const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
+    const spanX = bMaxX - bMinX, spanY = bMaxY - bMinY;
+    if (bMask && spanX > 0 && spanY > 0) {
+      const bb = f._bbox || (f._bbox = featureBBox(f.geometry));
+      const c0 = Math.max(0, Math.floor(((bb[0] - bMinX) / spanX) * cN));
+      const c1 = Math.min(cN - 1, Math.ceil(((bb[2] - bMinX) / spanX) * cN));
+      const r0 = Math.max(0, Math.floor(((bMaxY - bb[3]) / spanY) * rN));
+      const r1 = Math.min(rN - 1, Math.ceil(((bMaxY - bb[1]) / spanY) * rN));
+      const step = Math.max(1, Math.floor(Math.max(c1 - c0, r1 - r0) / 18));
+      let sumX = 0, sumY = 0, cnt = 0;
+      const pts = [];
+      for (let r = r0; r <= r1; r += step) {
+        const lat = bMaxY - ((r + 0.5) / rN) * spanY;
+        for (let c = c0; c <= c1; c += step) {
+          if (!bMask[r * cN + c]) continue;
+          const lon = bMinX + ((c + 0.5) / cN) * spanX;
+          if (!pointInGeometry(lon, lat, f.geometry)) continue;
+          sumX += lon; sumY += lat; cnt++;
+          pts.push([lon, lat]);
+        }
+      }
+      if (cnt > 0) {
+        const cx = sumX / cnt, cy = sumY / cnt;
+        let best = pts[0], bestD = Infinity;
+        for (const p of pts) {
+          const d = (p[0] - cx) * (p[0] - cx) + (p[1] - cy) * (p[1] - cy);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+        _labelCache.set(cacheKey, best);
+        return best;
+      }
+    }
+    const fb = _findLabelPoint(f, fid, visMinX, visMinY, visMaxX, visMaxY);
+    _labelCache.set(cacheKey, fb);
+    return fb;
+  }
+
+  function renderLabels(ctx, ox, oy, mapW, mapH, activeBasin, opts) {
+    const o = (typeof opts === 'object' && opts) ? opts : { forceShow: Boolean(opts) };
+    if ((!showLayer && !o.forceShow) || !ctx || !(mapW > 0) || !(mapH > 0)) return;
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    if (!ab || !basinFeatures.length) return;
+    const bounds = extractBounds(ab);
+    if (!bounds) return;
+    const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
+    const spanX = bMaxX - bMinX, spanY = bMaxY - bMinY;
+    if (!(spanX > 0) || !(spanY > 0)) return;
+    const cN = Number(ab.cols) || 200;
+    const rN = Number(ab.rows) || 100;
+    const stats = getFeatureBasinStats(ab);
+    const toX = lon => ox + ((lon - bMinX) / spanX) * mapW;
+    const toY = lat => oy + ((bMaxY - lat) / spanY) * mapH;
+    const legChk = document.getElementById('stiLegalShieldToggle');
+    const enforced = o.clean ? true : (!legChk || legChk.checked);
+    const ordered = _sortedFeaturesForDraw(basinFeatures).reverse();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox, oy, mapW, mapH);
+    ctx.clip();
+    ctx.setLineDash([]);
+    ctx.font = o.clean ? '600 8.8px system-ui, -apple-system, sans-serif' : '700 8.8px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const drawnBoxes = [];
+
+    for (let i = 0; i < ordered.length; i++) {
+      const f = ordered[i];
+      const uid = _featureUid(f, i);
+      const fst = stats && stats.byUid ? stats.byUid[uid] : null;
+      if (fst && !fst.inBasin) continue;
+      const bb = f._bbox || (f._bbox = featureBBox(f.geometry));
+      const vx0 = Math.max(bMinX, bb[0]), vy0 = Math.max(bMinY, bb[1]);
+      const vx1 = Math.min(bMaxX, bb[2]), vy1 = Math.min(bMaxY, bb[3]);
+      const pw = Math.abs(toX(vx1) - toX(vx0));
+      const ph = Math.abs(toY(vy0) - toY(vy1));
+      if (pw < 26 || ph < 14) continue;
+      const pt = _findInteriorBasinLabelPoint(f, uid, ab, bounds, cN, rN, vx0, vy0, vx1, vy1);
+      if (!pt) continue;
+      const rawName = String((f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.categoria)) || '').replace(/\bde\s+de\b/gi, 'de').trim();
+      if (!rawName) continue;
+      const label = rawName.length > 32 ? rawName.slice(0, 31).trim() + '…' : rawName;
+      const tw = ctx.measureText(label).width + 8;
+      const th = 14;
+      const lx = Math.max(ox + tw * 0.5 + 8, Math.min(ox + mapW - tw * 0.5 - 8, toX(pt[0])));
+      let ly = Math.max(oy + 22, Math.min(oy + mapH - 34, toY(pt[1])));
+      for (const b of drawnBoxes) {
+        if (Math.abs(b[0] - lx) < (b[2] + tw) * 0.48 && Math.abs(b[1] - ly) < (b[3] + th) * 0.78) {
+          ly = (ly >= b[1]) ? (b[1] + th + 3) : (b[1] - th - 3);
+        }
+      }
+      if (ly < oy + 18 || ly > oy + mapH - 32) continue;
+      drawnBoxes.push([lx, ly, tw, th]);
+      const st = _getCategoryStyle(f.properties, Boolean(o.clean));
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(4, 10, 20, 0.94)';
+      ctx.strokeText(label, lx, ly);
+      ctx.fillStyle = enforced ? (st.label || '#a7f3d0') : '#fecdd3';
+      ctx.fillText(label, lx, ly);
+    }
+    ctx.restore();
+  }
+
+  function renderOverlay(ctx, ox, oy, mapW, mapH, activeBasin, forceOrOpts) {
+    const opts = (typeof forceOrOpts === 'object' && forceOrOpts)
+      ? forceOrOpts
+      : { forceShow: Boolean(forceOrOpts), clean: false, drawLabels: true };
+    const forceShow = Boolean(opts.forceShow);
+    const cleanMode = Boolean(opts.clean);
+    const drawLabels = (opts.drawLabels !== false);
     if ((!showLayer && !forceShow) || !ctx || !(mapW > 0) || !(mapH > 0)) return 0;
     const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
     if (!ab || !rawCollection || !Array.isArray(rawCollection.features)) return 0;
@@ -456,15 +592,16 @@
     if (!basinFeatures.length) return 0;
 
     const bounds = extractBounds(ab);
-    if (!bounds) return;
+    if (!bounds) return 0;
     const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
     const spanX = bMaxX - bMinX, spanY = bMaxY - bMinY;
-    if (!(spanX > 0) || !(spanY > 0)) return;
+    if (!(spanX > 0) || !(spanY > 0)) return 0;
 
     const toX = lon => ox + ((lon - bMinX) / spanX) * mapW;
     const toY = lat => oy + ((bMaxY - lat) / spanY) * mapH;
     const legChk = document.getElementById('stiLegalShieldToggle');
-    const enforced = !legChk || legChk.checked;
+    const enforced = cleanMode ? true : (!legChk || legChk.checked);
+    const ordered = _sortedFeaturesForDraw(basinFeatures);
 
     ctx.save();
     _clipToBasin(ctx, ab, toX, toY, ox, oy, mapW, mapH);
@@ -472,67 +609,48 @@
     ctx.lineCap = 'round';
     if (!enforced) ctx.globalAlpha = 0.55;
 
-    for (const f of basinFeatures) {
+    for (const f of ordered) {
       if (!f || !f.geometry) continue;
-      const st = _getCategoryStyle(f.properties);
+      const st = _getCategoryStyle(f.properties, cleanMode);
       ctx.beginPath();
       if (_traceGeomPath(ctx, f.geometry, toX, toY) === 0) continue;
       if (enforced) {
         ctx.fillStyle = st.fill;
         ctx.fill('evenodd');
-        const pat = _getHatchPattern(ctx, st.hatch);
-        if (pat) {
-          ctx.fillStyle = pat;
-          ctx.fill('evenodd');
+        if (!cleanMode && st.hatch) {
+          const pat = _getHatchPattern(ctx, st.hatch);
+          if (pat) {
+            ctx.fillStyle = pat;
+            ctx.fill('evenodd');
+          }
         }
       }
-      ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(2, 20, 18, 0.88)';
-      ctx.lineWidth = enforced ? 3.2 : 2.2;
-      ctx.stroke();
+      if (cleanMode) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = st.stroke;
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      } else {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(2, 20, 18, 0.78)';
+        ctx.lineWidth = enforced ? 1.8 : 1.4;
+        ctx.stroke();
 
-      ctx.setLineDash(enforced ? [6, 3] : [4, 4]);
-      ctx.strokeStyle = enforced ? st.stroke : '#fb7185';
-      ctx.lineWidth = enforced ? 1.8 : 1.4;
-      ctx.stroke();
-    }
-
-    ctx.setLineDash([]);
-    ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const drawnBoxes = [];
-    for (let i = 0; i < basinFeatures.length; i++) {
-      const f = basinFeatures[i];
-      const bb = f._bbox || (f._bbox = featureBBox(f.geometry));
-      const vx0 = Math.max(bMinX, bb[0]), vy0 = Math.max(bMinY, bb[1]);
-      const vx1 = Math.min(bMaxX, bb[2]), vy1 = Math.min(bMaxY, bb[3]);
-      const pw = Math.abs(toX(vx1) - toX(vx0));
-      const ph = Math.abs(toY(vy0) - toY(vy1));
-      if (pw < 34 || ph < 16) continue;
-      const pt = _findLabelPoint(f, i, vx0, vy0, vx1, vy1);
-      if (!pt) continue;
-      const rawName = String((f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.categoria)) || '').replace(/\bde\s+de\b/gi, 'de').trim();
-      if (!rawName) continue;
-      const shortName = rawName.length > 30 ? rawName.slice(0, 29).trim() + '…' : rawName;
-      const label = (enforced ? '🛡️ ' : '⚖️ ') + shortName;
-      const lx = toX(pt[0]), ly = toY(pt[1]);
-      const tw = ctx.measureText(label).width + 6;
-      const th = 13;
-      const overlap = drawnBoxes.some(b => Math.abs(b[0] - lx) < (b[2] + tw) * 0.45 && Math.abs(b[1] - ly) < (b[3] + th) * 0.65);
-      if (overlap) continue;
-      drawnBoxes.push([lx, ly, tw, th]);
-      ctx.lineWidth = 3.0;
-      ctx.strokeStyle = 'rgba(2, 18, 16, 0.92)';
-      ctx.strokeText(label, lx, ly);
-      ctx.fillStyle = enforced ? '#a7f3d0' : '#fecdd3';
-      ctx.fillText(label, lx, ly);
+        ctx.setLineDash(enforced ? [5, 3] : [3, 3]);
+        ctx.strokeStyle = enforced ? st.stroke : '#fb7185';
+        ctx.lineWidth = enforced ? 1.05 : 0.9;
+        ctx.stroke();
+      }
     }
     ctx.restore();
+
+    if (drawLabels) {
+      renderLabels(ctx, ox, oy, mapW, mapH, ab, { forceShow, clean: cleanMode });
+    }
     return basinFeatures.length;
   }
 
-  let _featStatsKey = '';
+    let _featStatsKey = '';
   let _featStatsCache = null;
 
   function _featureUid(f, fallbackIdx) {
@@ -664,12 +782,16 @@
         }
       }
     }
-    const names = basinFeatures
+    const _fStats = (_abUi && _bMask) ? getFeatureBasinStats(_abUi) : null;
+    const _visFeats = (_fStats && _fStats.byUid)
+      ? basinFeatures.filter((f, idx) => { const s0 = _fStats.byUid[_featureUid(f, idx)]; return !s0 || s0.inBasin; })
+      : basinFeatures;
+    const names = _visFeats
       .map(f => (f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.Nombre || f.properties.ap_nombre || f.properties.categoria)) || '')
       .filter(Boolean);
     const uniq = [...new Set(names)].slice(0, 3);
-    st.innerHTML = basinFeatures.length
-      ? `<strong>${basinFeatures.length} polígonos legales</strong> (${protectedCells} celdas${_bMask && _basinTotal > 0 ? ' · ' + ((protectedCells / _basinTotal) * 100).toFixed(1) + '%' : ''} blindadas 100%)${uniq.length ? `<br><span style="color:#cbd5e1;">${uniq.join(' · ')}</span>` : ''}`
+    st.innerHTML = _visFeats.length
+      ? `<strong>${_visFeats.length} polígonos legales</strong> (${protectedCells} celdas${_bMask && _basinTotal > 0 ? ' · ' + ((protectedCells / _basinTotal) * 100).toFixed(1) + '%' : ''} blindadas 100%)${uniq.length ? `<br><span style="color:#cbd5e1;">${uniq.join(' · ')}</span>` : ''}`
       : 'Sin polígonos de Áreas Protegidas interceptando esta cuenca.';
   }
 
@@ -698,6 +820,7 @@
       getMask: () => ({ mask: legalMask, cols: maskCols, rows: maskRows }),
       buildLegalMask,
       renderOverlay,
+      renderLabels,
       isLegalProtectedCell: (c, r) => Boolean(legalMask && c >= 0 && c < maskCols && r >= 0 && r < maskRows && legalMask[r * maskCols + c] === 1),
       getVoluntaryResistancePct: () => voluntaryResistancePct,
       evaluateUrbanRule,
