@@ -50,7 +50,7 @@
 
     const mLim = txt.match(/FACTOR LIMITANTE\s*\(LIEBIG\)\s*\n\s*([^\n]+?)\s*\((\d+)%\)/i);
     if (mLim) {
-      out.limLabel = mLim[1].trim();
+      out.limLabel = mLim[1].replace(/[\u24d8\u2139\ufe0f]/g, '').replace(/([)%])\s*i\b/g, '$1').trim();
       out.limVal = Number(mLim[2]);
     }
 
@@ -156,6 +156,7 @@
     const newUrbanCells = (dm && dm.getNewUrbanCount) ? dm.getNewUrbanCount() : 0;
     const urbanStats = (dm && dm.getUrbanStats) ? dm.getUrbanStats() : { added: 0, blockedPredios: 0 };
 
+    if (simYear > 0 && Number.isFinite(popNow) && popNow > 0) window._stiLivePop = popNow;
     const hpBal = hp && hp.computeBalance ? hp.computeBalance(simYear) : null;
     const pec = hp && hp.getLivestockAtYear ? hp.getLivestockAtYear(simYear) : null;
     const qRurhExt = (ext && ext.rurh_resumen && Number.isFinite(Number(ext.rurh_resumen.q_total_m3s)))
@@ -166,7 +167,8 @@
     const qDom = (popNow * 145.0) / 86400000.0;
     const qPec = pec ? pec.totalWaterM3s : 0;
     const qDem = Math.max(qRurh, qDom + qPec) + Math.min(qRurh, qDom + qPec) * 0.25;
-    const iuaPct = qDisp > 0 ? (qDem / qDisp) * 100 : 0;
+    // [v7.1.4] Unificar IUA con sti_hidro_pecuaria (base RURH 2026 + 100% incremento domestico neto)
+    const iuaPct = (hpBal && Number.isFinite(hpBal.iuaPct)) ? hpBal.iuaPct : (qDisp > 0 ? (qDem / qDisp) * 100 : 0);
 
     const aqPct = (snap && Number.isFinite(snap.aqPct))
       ? snap.aqPct
@@ -192,9 +194,9 @@
       ? snap.mob.pm25UgM3
       : (Number.isFinite(kpi.pm25) ? kpi.pm25 : 11.0);
 
-    const limLabel = (snap && snap.limiting && snap.limiting.label)
+    const limLabel = String((snap && snap.limiting && snap.limiting.label)
       ? snap.limiting.label
-      : (kpi.limLabel || 'Infraestructura / Movilidad');
+      : (kpi.limLabel || 'Infraestructura / Movilidad')).replace(/[\u24d8\u2139\ufe0f]/g, '').replace(/([)%])\s*i\b/g, '$1').trim();
 
     const limVal = (snap && snap.limiting && Number.isFinite(snap.limiting.val))
       ? Math.round(snap.limiting.val)

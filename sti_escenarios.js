@@ -6,6 +6,7 @@
    3. Gestor Multi-Escenario (guardar, comparar tabla + SVG, exportar JSON/PDF)
    ============================================================================ */
 (() => {
+  const _cleanLimTxt = v => (typeof v === 'string') ? v.replace(/[\u24d8\u2139\ufe0f]/g, '').replace(/([)%])\s*i\b/g, '$1').replace(/\s+/g, ' ').trim() : v;
   function cleanLimitTxt(s) {
     return String(s || '—').replace(/\s*[ⓘℹ️]\s*/g, '').replace(/([)%.])\s*i\b/g, '$1').trim();
   }
@@ -234,7 +235,7 @@
     const limVal = cards[4] ? (cards[4].querySelector('.value')?.textContent || '').trim() : '—';
     const firstLim = cards[5] ? (cards[5].querySelector('.value')?.textContent || '').trim() : 'Sin superar';
 
-    return { anio, pop, ptapPct, acuifPct, isti, isse, iuaPct, odMgL, pm25, bosqueHa, limVal, firstLim };
+    return { anio, pop, ptapPct, acuifPct, isti, isse, iuaPct, odMgL, pm25, bosqueHa, limVal: _cleanLimTxt(limVal), firstLim: _cleanLimTxt(firstLim) };
   }
 
   function loadStore() {
@@ -337,7 +338,7 @@
         <td>${fmt(m.odMgL, ' mg/L', 1)} ${i > 0 ? deltaBadge(m.odMgL, base.odMgL, true, '', 1) : ''}</td>
         <td>${fmt(m.bosqueHa, ' ha', 0)} ${i > 0 ? deltaBadge(m.bosqueHa, base.bosqueHa, true, '', 0) : ''}</td>
         <td>${fmt(m.pm25, ' µg/m³', 1)} ${i > 0 ? deltaBadge(m.pm25, base.pm25, false, '', 1) : ''}</td>
-        <td>${m.limVal}</td>
+        <td>${_cleanLimTxt(m.limVal)}</td>
       </tr>`;
     }).join('');
 
@@ -397,7 +398,7 @@
         <td>${fmt(m.odMgL, ' mg/L', 1)}${i > 0 ? deltaBadge(m.odMgL, base.odMgL, true, '', 1) : ''}</td>
         <td>${fmt(m.bosqueHa, ' ha', 0)}${i > 0 ? deltaBadge(m.bosqueHa, base.bosqueHa, true, '', 0) : ''}</td>
         <td>${fmt(m.pm25, '', 1)}${i > 0 ? deltaBadge(m.pm25, base.pm25, false, '', 1) : ''}</td>
-        <td style="font-size:10.8px">${m.limVal}</td>
+        <td style="font-size:10.8px">${_cleanLimTxt(m.limVal)}</td>
         <td style="white-space:nowrap;">
           <button type="button" class="btn sm sti-apply-esc" data-id="${sc.id}" title="Reaplicar parámetros de este escenario" style="font-size:10px;padding:3px 6px;">Cargar</button>
           <button type="button" class="btn sm sti-del-esc" data-id="${sc.id}" title="Eliminar escenario" style="font-size:10px;padding:3px 6px;border-color:#f43f5e;color:#fda4af;">✕</button>
