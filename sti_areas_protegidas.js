@@ -133,12 +133,12 @@
           return {
             type: 'Feature',
             properties: Object.assign({
-              nombre: a.NOMBRE || a.nombre || '',
+              nombre: String(a.NOMBRE || a.nombre || '').replace(/\bde\s+de\b/gi, 'de').replace(/\s+/g, ' ').trim(),
               categoria: a.CATEGORIA || a.categoria || '',
               anio: a.ANIO || a.anio || '',
               nivel_gestion: a.NIVEL_GESTION || a.nivel_gestion || '',
               acto_administrativo: a.ACTO_ADMINISTRATIVO || a.acto_administrativo || ''
-            }, a),
+            }, a, a.NOMBRE ? { NOMBRE: String(a.NOMBRE).replace(/\bde\s+de\b/gi, 'de').replace(/\s+/g, ' ').trim() } : {}),
             geometry: geom
           };
         })
@@ -251,7 +251,7 @@
       return new Uint8Array(cN * rN);
     }
 
-    const key = `${ab.nivel || ''}_${ab.codigo || ''}_${cN}x${rN}_${bounds.map(v => v.toFixed(4)).join(',')}`;
+    const key = `${ab.nivel || ''}_${ab.codigo || ''}_${cN}x${rN}_${bounds.map(v => v.toFixed(4)).join(',')}_${ab.insideMask ? 'm1' : 'm0'}`;
     if (legalMask && key === lastMaskKey) return legalMask;
 
     const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
@@ -386,14 +386,29 @@
     ctx.rect(ox, oy, mapW, mapH);
     ctx.clip();
     if (!ab) return;
+    if (window.STISupabase && window.STISupabase.clipToBasin && window.STISupabase.clipToBasin(ctx, ox, oy, mapW, mapH)) {
+      return;
+    }
+    if (Array.isArray(ab.polys) && ab.polys.length) {
+      ctx.beginPath();
+      let n = 0;
+      for (const rings of ab.polys) {
+        if (!Array.isArray(rings)) continue;
+        for (const ring of rings) {
+          if (!ring || ring.length < 3) continue;
+          ctx.moveTo(toX(ring[0][0]), toY(ring[0][1]));
+          for (let i = 1; i < ring.length; i++) ctx.lineTo(toX(ring[i][0]), toY(ring[i][1]));
+          ctx.closePath();
+          n++;
+        }
+      }
+      if (n > 0) { ctx.clip('evenodd'); return; }
+    }
     const rawG = ab.geometry || ab.geom || ab.boundary || ab.contour ||
-      (ab.feature && ab.feature.geometry) || ab.geojson ||
-      (Array.isArray(ab.rings) ? { type: 'Polygon', coordinates: ab.rings } : null);
+      (ab.feature && ab.feature.geometry) || ab.geojson || null;
     if (!rawG) return;
     ctx.beginPath();
-    if (_traceGeomPath(ctx, rawG, toX, toY) > 0) {
-      ctx.clip('evenodd');
-    }
+    if (_traceGeomPath(ctx, rawG, toX, toY) > 0) ctx.clip('evenodd');
   }
 
   function _findLabelPoint(f, fid, visMinX, visMinY, visMaxX, visMaxY) {
@@ -431,14 +446,14 @@
     return null;
   }
 
-  function renderOverlay(ctx, ox, oy, mapW, mapH, activeBasin) {
-    if (!showLayer || !ctx || !(mapW > 0) || !(mapH > 0)) return;
+  function renderOverlay(ctx, ox, oy, mapW, mapH, activeBasin, forceShow) {
+    if ((!showLayer && !forceShow) || !ctx || !(mapW > 0) || !(mapH > 0)) return 0;
     const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
-    if (!ab || !rawCollection || !Array.isArray(rawCollection.features)) return;
+    if (!ab || !rawCollection || !Array.isArray(rawCollection.features)) return 0;
     const cN = Number(ab.cols) || 200;
     const rN = Number(ab.rows) || 100;
     buildLegalMask(cN, rN, ab);
-    if (!basinFeatures.length) return;
+    if (!basinFeatures.length) return 0;
 
     const bounds = extractBounds(ab);
     if (!bounds) return;
@@ -497,7 +512,7 @@
       if (pw < 34 || ph < 16) continue;
       const pt = _findLabelPoint(f, i, vx0, vy0, vx1, vy1);
       if (!pt) continue;
-      const rawName = String((f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.categoria)) || '').trim();
+      const rawName = String((f.properties && (f.properties.nombre || f.properties.NOMBRE || f.properties.categoria)) || '').replace(/\bde\s+de\b/gi, 'de').trim();
       if (!rawName) continue;
       const shortName = rawName.length > 30 ? rawName.slice(0, 29).trim() + '…' : rawName;
       const label = (enforced ? '🛡️ ' : '⚖️ ') + shortName;
@@ -514,6 +529,82 @@
       ctx.fillText(label, lx, ly);
     }
     ctx.restore();
+    return basinFeatures.length;
+  }
+
+  let _featStatsKey = '';
+  let _featStatsCache = null;
+
+  function _featureUid(f, fallbackIdx) {
+    const p = (f && f.properties) || {};
+    if (p.OBJECTID != null) return 'oid_' + p.OBJECTID;
+    if (p.objectid != null) return 'oid_' + p.objectid;
+    const nm = String(p.nombre || p.NOMBRE || '').trim().toLowerCase();
+    return nm ? ('nm_' + nm) : ('idx_' + fallbackIdx);
+  }
+
+  function getFeatureBasinStats(activeBasin) {
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    const all = (rawCollection && Array.isArray(rawCollection.features)) ? rawCollection.features : [];
+    if (!ab || !all.length) return { key: '', totalInsideCells: 0, cellHa: 0, byUid: {}, insideCount: 0 };
+    const cN = Math.max(1, Number(ab.cols) || 200);
+    const rN = Math.max(1, Number(ab.rows) || 100);
+    buildLegalMask(cN, rN, ab);
+    if (_featStatsCache && _featStatsKey === lastMaskKey) return _featStatsCache;
+
+    const bounds = extractBounds(ab);
+    const bMask = getBasinMaskArray(ab, cN * rN);
+    let totalInside = 0;
+    if (bMask) {
+      for (let i = 0; i < bMask.length; i++) if (bMask[i]) totalInside++;
+    } else {
+      totalInside = cN * rN;
+    }
+    const basinAreaHa = Math.max(0, (Number(ab.area_km2) || 0) * 100);
+    const cellHa = (totalInside > 0 && basinAreaHa > 0) ? (basinAreaHa / totalInside) : 0;
+    const byUid = {};
+    let insideCount = 0;
+
+    if (bounds && basinFeatures.length) {
+      const [bMinX, bMinY, bMaxX, bMaxY] = bounds;
+      const spanX = bMaxX - bMinX, spanY = bMaxY - bMinY;
+      for (let fi = 0; fi < basinFeatures.length; fi++) {
+        const f = basinFeatures[fi];
+        if (!f || !f.geometry) continue;
+        const bb = f._bbox || (f._bbox = featureBBox(f.geometry));
+        const c0 = Math.max(0, Math.floor(((bb[0] - bMinX) / spanX) * cN));
+        const c1 = Math.min(cN - 1, Math.ceil(((bb[2] - bMinX) / spanX) * cN));
+        const r0 = Math.max(0, Math.floor(((bMaxY - bb[3]) / spanY) * rN));
+        const r1 = Math.min(rN - 1, Math.ceil(((bMaxY - bb[1]) / spanY) * rN));
+        let cells = 0;
+        for (let r = r0; r <= r1; r++) {
+          const lat = bMaxY - ((r + 0.5) / rN) * spanY;
+          for (let c = c0; c <= c1; c++) {
+            if (bMask && !bMask[r * cN + c]) continue;
+            const lon = bMinX + ((c + 0.5) / cN) * spanX;
+            if (pointInGeometry(lon, lat, f.geometry)) cells++;
+          }
+        }
+        let tinyHit = false;
+        if (cells === 0 && bMask) {
+          const mx = (bb[0] + bb[2]) * 0.5, my = (bb[1] + bb[3]) * 0.5;
+          const mc = Math.floor(((mx - bMinX) / spanX) * cN);
+          const mr = Math.floor(((bMaxY - my) / spanY) * rN);
+          if (mc >= 0 && mc < cN && mr >= 0 && mr < rN && bMask[mr * cN + mc]) tinyHit = true;
+        }
+        const pr = f.properties || {};
+        const shapeArea = Number(pr.SHAPE_Area ?? pr.shape_area ?? pr.AREA_M2 ?? 0);
+        const officialHa = shapeArea > 0 ? shapeArea / 10000 : (Number(pr.area_ha ?? pr.AREA_HA ?? 0) || 0);
+        const areaInBasinHa = cells > 0 ? Math.min(officialHa > 0 ? officialHa * 1.12 : Infinity, cells * cellHa) : (tinyHit ? officialHa : 0);
+        const pctBasin = basinAreaHa > 0 ? (areaInBasinHa / basinAreaHa) * 100 : 0;
+        const inBasin = cells > 0 || tinyHit;
+        if (inBasin) insideCount++;
+        byUid[_featureUid(f, fi)] = { cells, inBasin, tinyHit, areaInBasinHa, pctBasin, officialHa };
+      }
+    }
+    _featStatsKey = lastMaskKey;
+    _featStatsCache = { key: lastMaskKey, totalInsideCells: totalInside, cellHa, byUid, insideCount };
+    return _featStatsCache;
   }
 
   function injectUI() {
@@ -526,7 +617,7 @@
     box.style.cssText = 'margin-top:7px; padding:6px 7px; border:1px solid rgba(16,185,129,0.42); border-radius:6px; background:rgba(6,78,59,0.22); font-size:0.70rem;';
     box.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; color:#34d399; font-weight:700;">
-        <span>🛡️ Áreas Protegidas (SIDAP · v7.0)</span>
+        <span>🛡️ Áreas Protegidas (SIDAP · v7.1)</span>
         <label style="font-weight:400; color:#cbd5e1; cursor:pointer;">
           <input type="checkbox" id="stiShowAPChk" checked /> Ver
         </label>
@@ -599,6 +690,11 @@
         if (window.App && window.App.render) window.App.render();
       },
       getBasinFeatures: () => basinFeatures,
+      getAllFeatures: () => (rawCollection && Array.isArray(rawCollection.features)) ? rawCollection.features : [],
+      getFeatureUid: _featureUid,
+      getFeatureBasinStats,
+      ensureLoaded,
+      openDirectory: tab => window.STIDirectorioConservacion && window.STIDirectorioConservacion.open(tab || 'sidap_basin'),
       getMask: () => ({ mask: legalMask, cols: maskCols, rows: maskRows }),
       buildLegalMask,
       renderOverlay,

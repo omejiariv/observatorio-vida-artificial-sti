@@ -809,7 +809,7 @@
       <div style="width:min(1140px,96vw);max-height:90vh;overflow-y:auto;background:#0b1426;border:1px solid #34d399;border-radius:10px;padding:16px 18px;color:#e2e8f0;box-shadow:0 18px 46px rgba(0,0,0,0.78);">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(52,211,153,0.3);padding-bottom:8px;">
           <div>
-            <strong style="font-size:14.5px;color:#6ee7b7;">🏫 Infraestructura Educativa y 🛣️ Red Vial de Antioquia (v6.6)</strong>
+            <strong style="font-size:14.5px;color:#6ee7b7;">🏫 Infraestructura Educativa y 🛣️ Red Vial de Antioquia (v7.1)</strong>
             <div style="font-size:11px;color:#94a3b8;">Cuenca activa: <strong style="color:#e2e8f0;">${(abNow && (abNow.nombre || abNow.codigo)) || viasBasin.basinName || escBasin.basinName || 'Sin cuenca real'}</strong> · Sedes rurales GIS: ${allEscGeo.length.toLocaleString('es-CO')} · Catálogo CSV Antioquia: ${allEscCsv.length.toLocaleString('es-CO')}</div>
           </div>
           <button type="button" id="btnVeClose" class="btn sm">Cerrar ✕</button>
@@ -852,7 +852,7 @@
     }
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong style="color:#6ee7b7;font-size:11.2px;">🏫 Escuelas y 🛣️ Vías (v6.6)</strong>
+        <strong style="color:#6ee7b7;font-size:11.2px;">🏫 Escuelas y 🛣️ Vías (v7.1)</strong>
         <button type="button" id="btnOpenVeModal" class="btn sm" style="padding:2px 7px;font-size:10px;border-color:#34d399;color:#6ee7b7;">Directorio</button>
       </div>
       <div style="margin-top:4px;font-size:10.3px;color:#cbd5e1;">

@@ -343,6 +343,7 @@
 
   // ================= RENDERIZADO DE CAPAS EXTENDIDAS =================
   function renderPolygonsUnder(ctx, ox, oy, mapW, mapH) {
+    if (window._stiActiveView === 'conservacion' || window._stiActiveView === 'urbano') return;
     const Supa = window.STISupabase;
     const ab = Supa && Supa.getActiveBasin();
     if (!ab || !ab.viewport || !extData) return;
@@ -400,7 +401,44 @@
     ctx.restore();
   }
 
+  function renderPrediosOnly(ctx, ox, oy, mapW, mapH) {
+    const Supa = window.STISupabase;
+    const ab = Supa && Supa.getActiveBasin && Supa.getActiveBasin();
+    if (!ab || !ab.viewport || !extData || !Array.isArray(extData.predios) || !extData.predios.length) return 0;
+    const vp = ab.viewport;
+    const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
+    const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox, oy, mapW, mapH);
+    ctx.clip();
+    if (Supa.clipToBasin) Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    let drawn = 0;
+    for (const p of extData.predios) {
+      if (p && p.geom) {
+        traceGeoJSON(ctx, p.geom, toX, toY);
+        drawn++;
+      }
+    }
+    if (drawn > 0) {
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.52)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(28, 16, 4, 0.86)';
+      ctx.lineWidth = 2.1;
+      ctx.stroke();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return drawn;
+  }
+
   function renderPointsOver(ctx, ox, oy, mapW, mapH) {
+    if (window._stiActiveView === 'conservacion' || window._stiActiveView === 'urbano') return;
     const Supa = window.STISupabase;
     const ab = Supa && Supa.getActiveBasin();
     if (!ab || !ab.viewport || !extData) return;
@@ -885,7 +923,7 @@
     wrap.id = 'stiExtLayersBox';
     wrap.style.cssText = 'margin-top:6px; padding-top:6px; border-top:1px solid rgba(52,211,153,0.22); font-size:0.72rem;';
     wrap.innerHTML = `
-      <div style="font-size:0.70rem; color:#6ee7b7; font-weight:700; margin-bottom:4px;">Capas Temáticas Extendidas (v5.7)</div>
+      <div style="font-size:0.70rem; color:#6ee7b7; font-weight:700; margin-bottom:4px;">Capas Temáticas Extendidas (v7.1)</div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
         <label class="slider-inline"><input type="checkbox" id="stiLyrPredios" checked /><span>Predios <strong id="cntPredios"></strong></span></label>
         <label class="slider-inline"><input type="checkbox" id="stiLyrEstaciones" checked /><span>Estaciones <strong id="cntEstaciones"></strong></span></label>
@@ -1007,6 +1045,8 @@
     hookSupabase();
     injectCabinControls();
     window.STICapasExt = {
+    renderPrediosOnly,
+    getExtData: () => extData,
     refreshUI: updateExtUI,
       getData: () => extData,
       renderRealWells,

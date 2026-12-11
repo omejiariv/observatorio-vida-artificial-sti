@@ -219,8 +219,9 @@
     // 2. PURIFICACIÓN Y ASIMILACIÓN DE CARGAS
     const dboPecKgDay = pec ? pec.totalDboNetKgDay : 0;
     const dboDomKgDay = (popNow * 50 / 1000) * 0.65;
-    const odScore = Math.max(0, Math.min(100, (odMgL / 8.0) * 100));
-    const purifScore = Math.max(5, Math.min(100, odScore * 0.78 + forestPct * 0.22));
+    // [v7.1] Escala Streeter-Phelps unificada con HUD y Barril de Liebig (OD 1.5 -> 0%, OD 8.0 -> 100%)
+    const odScore = Math.max(0, Math.min(100, ((odMgL - 1.5) / 6.5) * 100));
+    const purifScore = Math.max(0, Math.min(100, Math.round(odScore)));
 
     // 3. CAPTURA Y ALMACENAMIENTO DE CARBONO
     const carbonStockT = Math.round(forestHa * CARBON_FOREST_THA);

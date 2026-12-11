@@ -181,6 +181,17 @@
       polys,
       viewport: vp
     };
+    if (Array.isArray(insideCells) && cols > 0 && rows > 0) {
+      const _inMask = new Uint8Array(cols * rows);
+      for (const pt of insideCells) {
+        if (pt && pt.r >= 0 && pt.r < rows && pt.c >= 0 && pt.c < cols) {
+          _inMask[pt.r * cols + pt.c] = 1;
+        }
+      }
+      activeBasin.cols = cols;
+      activeBasin.rows = rows;
+      activeBasin.insideMask = _inMask;
+    }
 
     let minC = cols, maxC = 0, minR = rows, maxR = 0;
     let sumC = 0, sumR = 0;
@@ -336,8 +347,11 @@
     ctx.fillText(text, x, y);
   }
 
-  function renderOverlayLayers(ctx, ox, oy, mapW, mapH) {
+  function renderOverlayLayers(ctx, ox, oy, mapW, mapH, visOverride) {
     if (!activeBasin || !activeBasin.viewport || !activeLayers) return;
+    const _ov = visOverride || window._stiOverlayVisOverride || null;
+    const lv = _ov || layerVis;
+    const _isThemed = Boolean(_ov);
     const vp = activeBasin.viewport;
     const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
     const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;
@@ -347,7 +361,7 @@
     clipToBasin(ctx, ox, oy, mapW, mapH);
 
     // 1a. Red de drenaje
-    if (layerVis.drenaje && Array.isArray(activeLayers.red_drenaje) && activeLayers.red_drenaje.length) {
+    if (lv.drenaje && Array.isArray(activeLayers.red_drenaje) && activeLayers.red_drenaje.length) {
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       // Tributarios sin nombre (trazo fino)
@@ -355,8 +369,8 @@
       for (const d of activeLayers.red_drenaje) {
         if (!d.nombre && d.geom) traceGeoJSON(ctx, d.geom, toX, toY);
       }
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = _isThemed ? 'rgba(56, 189, 248, 0.78)' : 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = _isThemed ? 1.05 : 0.85;
       ctx.stroke();
 
       // Cauces nombrados (trazo principal)
@@ -364,41 +378,41 @@
       for (const d of activeLayers.red_drenaje) {
         if (d.nombre && d.geom) traceGeoJSON(ctx, d.geom, toX, toY);
       }
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.92)';
-      ctx.lineWidth = 1.45;
+      ctx.strokeStyle = _isThemed ? 'rgba(186, 230, 253, 0.98)' : 'rgba(125, 211, 252, 0.92)';
+      ctx.lineWidth = _isThemed ? 1.85 : 1.45;
       ctx.stroke();
     }
 
     // 1b. Cabeceras municipales
-    if (layerVis.cabeceras && Array.isArray(activeLayers.cabeceras_municipales) && activeLayers.cabeceras_municipales.length) {
+    if (lv.cabeceras && Array.isArray(activeLayers.cabeceras_municipales) && activeLayers.cabeceras_municipales.length) {
       ctx.beginPath();
       for (const c of activeLayers.cabeceras_municipales) {
         if (c.geom) traceGeoJSON(ctx, c.geom, toX, toY);
       }
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.34)';
-      ctx.fill();
-      ctx.strokeStyle = '#fda4af';
-      ctx.lineWidth = 1.3;
+      ctx.fillStyle = _isThemed ? 'rgba(244, 63, 94, 0.54)' : 'rgba(244, 63, 94, 0.34)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = _isThemed ? '#fecdd3' : '#fda4af';
+      ctx.lineWidth = _isThemed ? 1.85 : 1.3;
       ctx.stroke();
     }
 
     // 1c. Centros poblados
-    if (layerVis.centros && Array.isArray(activeLayers.centros_poblados) && activeLayers.centros_poblados.length) {
+    if (lv.centros && Array.isArray(activeLayers.centros_poblados) && activeLayers.centros_poblados.length) {
       ctx.beginPath();
       for (const cp of activeLayers.centros_poblados) {
         if (cp.geom) traceGeoJSON(ctx, cp.geom, toX, toY);
       }
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
-      ctx.fill();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.1;
+      ctx.fillStyle = _isThemed ? 'rgba(250, 204, 21, 0.56)' : 'rgba(250, 204, 21, 0.38)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = _isThemed ? '#fef08a' : '#fde047';
+      ctx.lineWidth = _isThemed ? 1.55 : 1.1;
       ctx.stroke();
     }
     ctx.restore();
 
     // 2. Puntos y etiquetas (sin cortar texto en el borde)
     ctx.save();
-    if (layerVis.bocatomas && Array.isArray(activeLayers.bocatomas) && activeLayers.bocatomas.length) {
+    if (lv.bocatomas && Array.isArray(activeLayers.bocatomas) && activeLayers.bocatomas.length) {
       for (const b of activeLayers.bocatomas) {
         const bx = toX(b.lon), by = toY(b.lat);
         if (bx < ox || bx > ox + mapW || by < oy || by > oy + mapH) continue;
@@ -414,22 +428,24 @@
     }
 
     // Etiquetas de cabeceras municipales
-    if (layerVis.cabeceras && Array.isArray(activeLayers.cabeceras_municipales)) {
-      const maxLbl = activeLayers.cabeceras_municipales.length <= 16 ? 16 : 8;
+    if (lv.cabeceras && Array.isArray(activeLayers.cabeceras_municipales)) {
+      const maxLbl = _isThemed ? 28 : (activeLayers.cabeceras_municipales.length <= 16 ? 16 : 8);
       activeLayers.cabeceras_municipales.slice(0, maxLbl).forEach(c => {
         const cx = toX(c.lon), cy = toY(c.lat);
         if (cx >= ox + 8 && cx <= ox + mapW - 45 && cy >= oy + 14 && cy <= oy + mapH - 6) {
-          drawHaloText(ctx, c.nombre, cx + 4, cy + 3, '#ffe4e6', 'bold 8.5px system-ui');
+          if (_isThemed) { ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fillStyle = '#f43f5e'; ctx.fill(); ctx.strokeStyle = '#fff1f2'; ctx.lineWidth = 1.1; ctx.stroke(); }
+          drawHaloText(ctx, c.nombre, cx + 5, cy + 3, '#ffe4e6', _isThemed ? 'bold 9.2px system-ui' : 'bold 8.5px system-ui');
         }
       });
     }
 
     // Etiquetas de centros poblados (solo si no saturan la vista)
-    if (layerVis.centros && Array.isArray(activeLayers.centros_poblados) && activeLayers.centros_poblados.length <= 22) {
+    if (lv.centros && Array.isArray(activeLayers.centros_poblados) && activeLayers.centros_poblados.length <= (_isThemed ? 40 : 22)) {
       activeLayers.centros_poblados.forEach(cp => {
         const cx = toX(cp.lon), cy = toY(cp.lat);
         if (cx >= ox + 8 && cx <= ox + mapW - 45 && cy >= oy + 14 && cy <= oy + mapH - 6) {
-          drawHaloText(ctx, cp.nombre, cx + 3, cy - 3, '#fef08a', '7.8px system-ui');
+          if (_isThemed) { ctx.beginPath(); ctx.arc(cx, cy, 2.3, 0, Math.PI * 2); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#422006'; ctx.lineWidth = 0.9; ctx.stroke(); }
+          drawHaloText(ctx, cp.nombre, cx + 4, cy - 3, '#fef08a', _isThemed ? 'bold 8.2px system-ui' : '7.8px system-ui');
         }
       });
     }
@@ -540,18 +556,23 @@
     const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
     const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;
     ctx.beginPath();
+    let traced = 0;
     for (const rings of activeBasin.polys) {
+      if (!Array.isArray(rings)) continue;
       for (const ring of rings) {
-        if (!ring || ring.length < 2) continue;
+        if (!ring || ring.length < 3) continue;
         for (let i = 0; i < ring.length; i++) {
           const x = toX(ring[i][0]);
           const y = toY(ring[i][1]);
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.closePath();
-        ctx.clip();
-        return true;
+        traced++;
       }
+    }
+    if (traced > 0) {
+      ctx.clip('evenodd');
+      return true;
     }
     return false;
   }

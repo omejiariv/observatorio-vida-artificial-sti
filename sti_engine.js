@@ -1241,7 +1241,7 @@
     const m = s.mob;
     const w = s.wt;
     box.innerHTML = `
-      <strong>DensUrbam:</strong> DHS <strong>${dm.dhsHabHa.toFixed(1)} hab/ha</strong> (actual ${dm.curDens.toFixed(1)}) · Altura: <strong>${dm.pisos} pisos</strong><br/>
+      <strong>DensUrbam:</strong> DHS <strong>${dm.dhsHabHa.toFixed(1)} hab/ha</strong> (actual ${dm.curDens.toFixed(1)}) · Altura: <strong>${dm.pisos} piso${dm.pisos === 1 ? '' : 's'}</strong><br/>
       <strong>Movilidad y Aire:</strong> Huella vial <strong>${m.mobSpaceM2Hab.toFixed(1)} m²/hab</strong> · PM2.5: <strong>${m.pm25UgM3.toFixed(1)} µg/m³</strong><br/>
       <strong>PTAP/PTAR:</strong> Pérdidas red ${(w.networkLossFrac * 100).toFixed(0)}% · Lodos PTAR ${w.biosolidsTonMonth.toFixed(1)} t/mes (${infraCfg.biosolidsMode}) · Esfuerzo gris: <strong>${m.grayEffort}%</strong>
     `;
@@ -1286,6 +1286,20 @@
     const cw = mapW / SCOLS, ch = mapH / SROWS;
     const s = lastSnapshot;
     const clim = s.clim;
+    window._stiActiveView = stiView;
+    window._stiLiveClimate = clim;
+    try {
+      const _limCand = s.limiting || s.limitingStave || s.limitStave || s.minStave || s.weakest ||
+        (Array.isArray(s.staves) && s.staves.length ? s.staves.reduce((a, b) => (Number(a.val ?? a.pct ?? 100) <= Number(b.val ?? b.pct ?? 100) ? a : b)) : null);
+      if (_limCand && (_limCand.name || _limCand.label)) {
+        window._stiLiveLimit = {
+          label: String(_limCand.name || _limCand.label),
+          val: Math.round(Number(_limCand.val ?? _limCand.pct ?? _limCand.value ?? 0))
+        };
+      } else {
+        window._stiLiveLimit = null;
+      }
+    } catch (_) {}
     if (stiView === 'aquifer') ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, riverRows, SCOLS, SROWS);
     const dd = (lastWellHydraulics && lastWellHydraulics.drawdown) ? lastWellHydraulics.drawdown : null;
 
@@ -1488,7 +1502,7 @@
     }
 
     // Embalse
-    if (window.STIEmbalses && window.STIEmbalses.renderOnMap) {
+    if (stiView !== 'conservacion' && stiView !== 'urbano' && window.STIEmbalses && window.STIEmbalses.renderOnMap) {
       window.STIEmbalses.renderOnMap(ctx, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH, stiGrid, SCOLS, SROWS);
     }
     if (embalse.active && !(Supa && Supa.getActiveBasin())) {
@@ -1528,7 +1542,140 @@
     }
 
     // Capas vectoriales reales de Supabase (red drenaje, bocatomas, cabeceras, centros) + contorno
-    if (Supa && Supa.getActiveBasin()) {
+    const _drawThemedLegend = (items) => {
+      if (!items || !items.length) return;
+      ctx.save();
+      ctx.font = '600 9.5px system-ui, -apple-system, sans-serif';
+      const padX = 9, gap = 12, bh = 22;
+      let bw = padX * 2 - gap;
+      for (const it of items) bw += 14 + ctx.measureText(it.text).width + gap;
+      bw = Math.min(mapW - 16, Math.ceil(bw));
+      const bx = ox + 8, by = oy + mapH - bh - 6;
+      ctx.fillStyle = 'rgba(6, 13, 26, 0.90)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(bx, by, bw, bh);
+      ctx.fill();
+      ctx.stroke();
+      let cx = bx + padX;
+      const cy = by + bh / 2;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (const it of items) {
+        if (it.kind === 'line') {
+          ctx.strokeStyle = it.stroke;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy); ctx.lineTo(cx + 10, cy);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = it.fill;
+          ctx.strokeStyle = it.stroke;
+          ctx.lineWidth = 1.2;
+          ctx.fillRect(cx, cy - 4.5, 10, 9);
+          ctx.strokeRect(cx, cy - 4.5, 10, 9);
+        }
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(it.text, cx + 14, cy + 0.5);
+        cx += 14 + ctx.measureText(it.text).width + gap;
+      }
+      ctx.restore();
+    };
+
+    const _abCur = Supa ? Supa.getActiveBasin() : null;
+    if (stiView === 'conservacion') {
+      ctx.save();
+      ctx.fillStyle = '#060d1a';
+      ctx.fillRect(ox, oy, mapW, mapH);
+      ctx.restore();
+      if (_abCur) {
+        ctx.save();
+        if (Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH)) {
+          ctx.fillStyle = '#0f1b2e';
+          ctx.fillRect(ox, oy, mapW, mapH);
+        }
+        ctx.restore();
+        const nApRaw = (window.STIAreasProtegidas && window.STIAreasProtegidas.renderOverlay)
+          ? (window.STIAreasProtegidas.renderOverlay(ctx, ox, oy, mapW, mapH, _abCur, true) || 0) : 0;
+        const _apSt = (window.STIAreasProtegidas && window.STIAreasProtegidas.getFeatureBasinStats)
+          ? window.STIAreasProtegidas.getFeatureBasinStats(_abCur) : null;
+        const nAp = (_apSt && Number.isFinite(_apSt.insideCount)) ? _apSt.insideCount : nApRaw;
+        const nPr = (window.STICapasExt && window.STICapasExt.renderPrediosOnly)
+          ? (window.STICapasExt.renderPrediosOnly(ctx, ox, oy, mapW, mapH) || 0) : 0;
+        const _ovCons = { drenaje: true, cabeceras: false, centros: false, bocatomas: false };
+        window._stiOverlayVisOverride = _ovCons;
+        try {
+          if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH, _ovCons);
+        } finally {
+          window._stiOverlayVisOverride = null;
+        }
+        Supa.renderContour(ctx, ox, oy, mapW, mapH);
+        const lyrs = (Supa.getActiveLayers && Supa.getActiveLayers()) || {};
+        const nRed = Array.isArray(lyrs.red_drenaje) ? lyrs.red_drenaje.length : 0;
+        _drawThemedLegend([
+          { fill: 'rgba(16,185,129,0.40)', stroke: '#10f5a8', text: `SIDAP (${nAp})` },
+          { fill: 'rgba(245,158,11,0.55)', stroke: '#fbbf24', text: `Predios interv. (${nPr})` },
+          { kind: 'line', stroke: '#7dd3fc', text: `Red hídrica (${nRed} tramos)` }
+        ]);
+      } else {
+        ctx.save();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText('🛡️ Carga una cuenca real IDEAM para ver Áreas Protegidas SIDAP, predios y red hídrica.', ox + 28, oy + 52);
+        ctx.restore();
+      }
+    } else if (stiView === 'urbano') {
+      ctx.save();
+      ctx.fillStyle = '#060d1a';
+      ctx.fillRect(ox, oy, mapW, mapH);
+      ctx.restore();
+      if (_abCur) {
+        ctx.save();
+        if (Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH)) {
+          ctx.fillStyle = '#0f1b2e';
+          ctx.fillRect(ox, oy, mapW, mapH);
+        }
+        ctx.restore();
+        const _ovUrb = { drenaje: false, cabeceras: true, centros: true, bocatomas: false };
+        window._stiOverlayVisOverride = _ovUrb;
+        try {
+          if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH, _ovUrb);
+        } finally {
+          window._stiOverlayVisOverride = null;
+        }
+        if (window.STIDemografia && window.STIDemografia.renderUrbanSeeds) {
+          window.STIDemografia.renderUrbanSeeds(ctx, ox, oy, mapW, mapH, true);
+        }
+        const nCoral = (window.STIDemografia && window.STIDemografia.getNewUrbanCount)
+          ? window.STIDemografia.getNewUrbanCount() : 0;
+        Supa.renderContour(ctx, ox, oy, mapW, mapH);
+        const lyrs = (Supa.getActiveLayers && Supa.getActiveLayers()) || {};
+        const nCab = Array.isArray(lyrs.cabeceras_municipales) ? lyrs.cabeceras_municipales.length : 0;
+        const nCp = Array.isArray(lyrs.centros_poblados) ? lyrs.centros_poblados.length : 0;
+        let _inC = 0;
+        for (let rr = 0; rr < SROWS; rr++) for (let cc = 0; cc < SCOLS; cc++) if (stiGrid[rr] && stiGrid[rr][cc] !== -2) _inC++;
+        const _coralHa = Math.round(nCoral * ((Number(_abCur.area_km2) || 50) * 100) / Math.max(1, _inC));
+        _drawThemedLegend([
+          { fill: 'rgba(244,63,94,0.58)', stroke: '#fecdd3', text: `Cabeceras (${nCab})` },
+          { fill: 'rgba(250,204,21,0.60)', stroke: '#fef08a', text: `C. poblados (${nCp})` },
+          { fill: 'rgba(255,107,74,0.80)', stroke: '#ffedd5', text: `Expansión coral (+${nCoral} · ${_coralHa.toLocaleString('es-CO')} ha)` }
+        ]);
+      } else {
+        ctx.save();
+        let nU = 0;
+        ctx.fillStyle = 'rgba(255, 107, 74, 0.78)';
+        for (let rr = 0; rr < SROWS; rr++) {
+          for (let cc = 0; cc < SCOLS; cc++) {
+            if (stiGrid[rr] && stiGrid[rr][cc] === 7) { ctx.fillRect(ox + cc * cw, oy + rr * ch, cw, ch); nU++; }
+          }
+        }
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 11.5px system-ui, sans-serif';
+        ctx.fillText(`🏙️ Áreas urbanas (${nU} celdas). Carga una cuenca real IDEAM para ver cabeceras y centros poblados.`, ox + 20, oy + 32);
+        ctx.restore();
+      }
+    } else if (_abCur) {
       if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH);
       if (window.STIAreasProtegidas && window.STIAreasProtegidas.renderOverlay) window.STIAreasProtegidas.renderOverlay(ctx, ox, oy, mapW, mapH);
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
@@ -2052,7 +2199,7 @@
       </div>
       <div class="kpi">
         <div class="label">Población · DHS DensUrbam</div>
-        <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;">· ${s.densMetrics.pisos} pisos</span></div>
+        <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;">· ${s.densMetrics.pisos} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
         <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} hab/ha · ${fmtNum(s.children08)} niños</div>
       </div>
       <div class="kpi">

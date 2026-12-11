@@ -589,7 +589,7 @@
       <div style="width:min(1140px,96vw);max-height:90vh;overflow-y:auto;background:#0b1426;border:1px solid #38bdf8;border-radius:10px;padding:16px 18px;color:#e2e8f0;box-shadow:0 18px 46px rgba(0,0,0,0.75);">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(56,189,248,0.3);padding-bottom:8px;">
           <div>
-            <strong style="font-size:14.5px;color:#7dd3fc;">💧 Embalses Estratégicos de Colombia · Seguridad Hídrica y Energética (v6.4.1)</strong>
+            <strong style="font-size:14.5px;color:#7dd3fc;">💧 Embalses Estratégicos de Colombia · Seguridad Hídrica y Energética (v7.1)</strong>
             <div style="font-size:11px;color:#94a3b8;">Cuenca activa: <strong style="color:#e2e8f0;">${lastBasinMatch.basinName}</strong> · Fuente GIS: <strong style="color:#38bdf8;">${geoSourceLabel}</strong> (${polyCount} polígonos)</div>
           </div>
           <div style="display:flex;gap:6px;">
@@ -700,7 +700,7 @@
     card.style.cssText = 'margin-top:8px;padding:8px 10px;background:rgba(14,165,233,0.09);border:1px solid rgba(56,189,248,0.42);border-radius:7px;font-size:11px;color:#e2e8f0;';
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong style="color:#7dd3fc;font-size:11.3px;">💧 Embalses Estratégicos (v6.4.1)</strong>
+        <strong style="color:#7dd3fc;font-size:11.3px;">💧 Embalses Estratégicos (v7.1)</strong>
         <button type="button" id="btnOpenEmbalsesModal" class="btn sm" style="padding:2px 7px;font-size:10px;border-color:#38bdf8;color:#7dd3fc;">Red Nacional</button>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:10.5px;">

@@ -29,7 +29,7 @@
       detail: it.metric || it.bio || it.indicator || it.detail || it.sub || it.note || it.kpi || it.text || it.desc || it.unit || bioFallbacks[idx]
     })) : [
       { name: 'Regulación hídrica y sedimentos', val: Math.round(s.aqPct || 80), delta: 0, detail: bioFallbacks[0] },
-      { name: 'Purificación y asimilación (OD)', val: Math.min(100, Math.round(((s.odMgL || 5) / 8) * 100)), delta: 0, detail: bioFallbacks[1] },
+      { name: 'Purificación y asimilación (OD)', val: Math.max(0, Math.min(100, Math.round((((s.odMgL || 5) - 1.5) / 6.5) * 100))), delta: 0, detail: bioFallbacks[1] },
       { name: 'Captura y reserva de carbono', val: Math.min(100, Math.round(s.forestPct || 80)), delta: 0, detail: bioFallbacks[2] },
       { name: 'Provisión hídrica y alimentaria', val: Math.min(100, Math.round(s.ptapCov || 70)), delta: 0, detail: bioFallbacks[3] },
       { name: 'Hábitat y conectividad riparia', val: Math.min(100, Math.round((s.forestPct || 60) * 0.8)), delta: 0, detail: bioFallbacks[4] }
@@ -206,12 +206,24 @@
     const aqPct = s.aqPct;
     const ptapCov = s.ptapCov;
     const pm25 = s.pm25;
-    const limLabel = s.limLabel;
-    const limVal = s.limVal;
+    const _lc = window._stiLiveClimate || null;
+    let _ll = window._stiLiveLimit || null;
+    if (!_ll && typeof document !== 'undefined') {
+      const _cards = document.querySelectorAll('div');
+      for (const el of _cards) {
+        if (el.children.length >= 2 && el.children.length <= 4 && /FACTOR LIMITANTE/i.test((el.firstElementChild && el.firstElementChild.textContent) || '')) {
+          const _vt = ((el.querySelector('.value') || el.children[1]).textContent) || '';
+          const _m = _vt.match(/^\s*(.+?)\s*\((\d+(?:[.,]\d+)?)%\)/);
+          if (_m) { _ll = { label: _m[1].trim(), val: Math.round(Number(_m[2].replace(',', '.'))) }; window._stiLiveLimit = _ll; break; }
+        }
+      }
+    }
+    const limLabel = (_ll && _ll.label) ? cleanInfoSuffix(_ll.label) : cleanInfoSuffix(s.limLabel);
+    const limVal = (_ll && Number.isFinite(_ll.val)) ? _ll.val : s.limVal;
     const firstLimit = s.firstLimit;
-    const enso = s.ensoLabel || 'Neutro';
-    const rainMult = s.rainMult || 1.0;
-    const tempAdd = s.tempAdd || 0.0;
+    const enso = (_lc && _lc.ensoLabel) ? _lc.ensoLabel : (s.ensoLabel || 'Neutro');
+    const rainMult = (_lc && Number.isFinite(_lc.rainMult) && _lc.rainMult > 0) ? _lc.rainMult : (s.rainMult || 1.0);
+    const tempAdd = (_lc && Number.isFinite(_lc.tempAdd)) ? _lc.tempAdd : (s.tempAdd || 0.0);
 
     const regime = classifyRegime(isti, s.isse, s.odMgL, s.iuaPct, firstLimit, limVal);
 
@@ -242,8 +254,10 @@
       : (s.odMgL < 6.0 ? 'deterioro moderado con pérdida de capacidad de autodepuración'
       : 'oxigenación saludable'));
 
+    const _domNetKg = Number.isFinite(window._stiLastNetDboKgDay) ? window._stiLastNetDboKgDay : (s.dboDomKgDay || 0);
+    const _domExtra = _domNetKg > 0 ? ` Adicionalmente, la carga dom\u00e9stica y de lixiviados neta al cauce suma ~${_domNetKg.toLocaleString('es-CO')} kg DBO\u2085/d.` : '';
     const pecInfo = (hpBal && hpBal.pec && s.dboPecKgDay > 0)
-      ? `La actividad pecuaria aporta ${s.dboPecKgDay.toLocaleString('es-CO')} kg DBO₅/d netos al río (+${hpBal.pec.dboConcMedMgL.toFixed(1)} mg/L en caudal medio y +${hpBal.pec.dboConcMinMgL.toFixed(1)} mg/L en estiaje, con manejo de excretas al ${hpBal.pec.treatPct}%).`
+      ? `La actividad pecuaria aporta ${s.dboPecKgDay.toLocaleString('es-CO')} kg DBO₅/d netos al río (+${hpBal.pec.dboConcMedMgL.toFixed(1)} mg/L en caudal medio y +${hpBal.pec.dboConcMinMgL.toFixed(1)} mg/L en estiaje, con manejo de excretas al ${hpBal.pec.treatPct}%).${_domExtra}`
       : `La carga orgánica doméstica no tratada (~${(Number.isFinite(window._stiLastNetDboKgDay) ? window._stiLastNetDboKgDay : s.dboDomKgDay).toLocaleString('es-CO')} kg DBO₅/d) presiona directamente la capacidad de dilución del cauce.`;
 
     const bosqueTurbidez = s.forestPct < 75
@@ -264,7 +278,14 @@
       : (s.prediosCount > 0
         ? `Los ${s.prediosCount} predios de conservación (${s.prediosHa.toLocaleString('es-CO')} ha) operan como barrera viva protegiendo ${s.protectedCarbonT.toLocaleString('es-CO')} tC.${_edgeTxt}${_leapTxt}`
         : `La ausencia de predios de conservación registrados deja el frente de expansión contenido únicamente por la pendiente topográfica.${_leapTxt}`);
-    const secTerritorio = `Con ${popNow.toLocaleString('es-CO')} habitantes (techo logístico ${popMax.toLocaleString('es-CO')}), el territorio sostiene ${s.forestHa.toLocaleString('es-CO')} ha de bosque${s.lostForestHa > 0 ? ` (pérdida acumulada de ${s.lostForestHa.toLocaleString('es-CO')} ha · ${s.lostCo2T.toLocaleString('es-CO')} tCO₂e)` : ''}. ${urbTxt} ${escudoTxt}`;
+    const _gmElN = document.getElementById('stiGrowthModel');
+    const _isConstGm = (_gmElN && _gmElN.value === 'constant') || (popNow > popMax * 1.02);
+    const _popRefTxt = _isConstGm ? `crecimiento tendencial constante; ref. Pmax ${popMax.toLocaleString('es-CO')}` : `techo log\u00edstico ${popMax.toLocaleString('es-CO')}`;
+    const _psaExtraTxt = (_uMeta && !_uMeta.prediosShieldEnabled && (_uMeta.blockedVoluntaryBreached || 0) > (_uMeta.prediosLostNoShield || 0))
+      ? ` (m\u00e1s ${(_uMeta.blockedVoluntaryBreached - _uMeta.prediosLostNoShield)} previas por fragilidad PSA = ${_uMeta.blockedVoluntaryBreached} totales).` : '';
+    const _sidapCfTxt = (_uMeta && _uMeta.legalLostNoShield > 0)
+      ? ` ESCENARIO CONTRAFACTUAL SIN BARRERA LEGAL (SIDAP): al desactivar el escudo jur\u00eddico, la expansi\u00f3n coral invadi\u00f3 ${_uMeta.legalLostNoShield} celdas dentro de \u00e1reas protegidas.` : '';
+    const secTerritorio = `Con ${popNow.toLocaleString('es-CO')} habitantes (${_popRefTxt}), el territorio sostiene ${s.forestHa.toLocaleString('es-CO')} ha de bosque${s.lostForestHa > 0 ? ` (pérdida acumulada de ${s.lostForestHa.toLocaleString('es-CO')} ha · ${s.lostCo2T.toLocaleString('es-CO')} tCO₂e)` : ''}. ${urbTxt} ${escudoTxt}${_psaExtraTxt}${_sidapCfTxt}`;
 
     // 4. RIESGOS SISTÉMICOS Y RUTA HACIA COLAPSO SOCIO-ECOSISTÉMICO
     const cleanHitName = firstLimit
@@ -367,7 +388,7 @@
 
       hidroBlock = `
       <section class="card avoid-break">
-        <h2>Balance Hidrológico y Carga Pecuaria Real (v5.9)</h2>
+        <h2>Balance Hidrológico y Carga Pecuaria Real (v7.1)</h2>
         <div class="kpi-grid-4">
           <div class="kpi"><span>Q medio / Q eco</span><strong>${fmtQ(hpBal.qMed)} / ${fmtQ(hpBal.qEco)}</strong></div>
           <div class="kpi"><span>Q mín / Q máx</span><strong>${fmtQ(hpBal.qMin)} / ${fmtQ(hpBal.qMax)}</strong></div>
@@ -468,7 +489,7 @@
         </svg>
         <div>
           <h1>Ficha de Diagnóstico Socio-Ecosistémico · ${escHtml(s.basinName)}</h1>
-          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v6.6 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
+          <div class="sub">Observatorio de Vida Artificial y Seguridad Territorial v7.1 · Año simulado ${s.simYear} (${s.calYear}) · Generado: ${escHtml(nowStr)}</div>
         </div>
       </div>
       <div class="badge">${escHtml(n.regime.label)}</div>
@@ -480,7 +501,7 @@
       <div class="kpi"><span>IUA Real</span><strong>${s.iuaPct.toFixed(1)}%</strong><small>RURH: ${fmtQ(s.qRurh)}</small></div>
       <div class="kpi"><span>Calidad Río (OD)</span><strong>${s.odMgL.toFixed(1)} mg/L</strong><small>PTAP: ${s.ptapCov}%</small></div>
       <div class="kpi"><span>Bosque Activo</span><strong>${s.forestHa.toLocaleString('es-CO')} ha</strong><small>${s.forestPct}% del Año 0</small></div>
-      <div class="kpi"><span>Conservación</span><strong>${s.prediosCount} predios</strong><small>${s.prediosHa.toLocaleString('es-CO')} ha · ${s.protectedCarbonT.toLocaleString('es-CO')} tC</small></div>
+      <div class="kpi"><span>Conservación</span><strong>${s.prediosCount} predios</strong><small>${s.prediosHa.toLocaleString('es-CO')} ha · ${s.protectedCarbonT.toLocaleString('es-CO')} tC bosque</small></div>
     </div>
 
     <section class="card">
@@ -504,8 +525,8 @@
     ${visualsBlock}
 
     <footer class="ft">
-      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v6.6 · Compatible SIHCLI-POTER)</span>
-      <span>Factor limitante vigente: ${escHtml(s.limLabel)} (${s.limVal}%) · Clima: ${escHtml(s.ensoLabel)}</span>
+      <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial (v7.1 · Compatible SIHCLI-POTER)</span>
+      <span>Factor limitante vigente: ${escHtml((window._stiLiveLimit && window._stiLiveLimit.label) ? cleanInfoSuffix(window._stiLiveLimit.label) : cleanInfoSuffix(s.limLabel))} (${(window._stiLiveLimit && Number.isFinite(window._stiLiveLimit.val)) ? window._stiLiveLimit.val : s.limVal}%) · Clima: ${escHtml(s.ensoLabel)}</span>
     </footer>
   </div>
 </body>

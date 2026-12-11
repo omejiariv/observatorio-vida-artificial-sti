@@ -27,7 +27,7 @@
   let cachedProtMask = null;
   let lastUrbanPop = 0;
   let pendingUrbanHa = 0;
-  let urbanStats = { seeded: 0, added: 0, blockedLegal: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, edgeEncroached: 0, leapfrogged: 0, prediosLostNoShield: 0, blockedSlope: 0, blockedLogged: 0 };
+  let urbanStats = { seeded: 0, added: 0, blockedLegal: 0, legalLostNoShield: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, edgeEncroached: 0, leapfrogged: 0, prediosLostNoShield: 0, blockedSlope: 0, blockedLogged: 0 };
   let newUrbanCells = new Set();
   let lastGridDims = { cols: 200, rows: 100 };
   let activeSeedsCache = [];
@@ -372,7 +372,7 @@
     pendingUrbanHa = 0;
     newUrbanCells.clear();
     lastGridDims = { cols, rows };
-    urbanStats = { seeded: 0, added: 0, blockedLegal: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, edgeEncroached: 0, leapfrogged: 0, prediosLostNoShield: 0, blockedSlope: 0, blockedLogged: 0 };
+    urbanStats = { seeded: 0, added: 0, blockedLegal: 0, legalLostNoShield: 0, blockedPredios: 0, blockedVoluntaryBreached: 0, edgeEncroached: 0, leapfrogged: 0, prediosLostNoShield: 0, blockedSlope: 0, blockedLogged: 0 };
     if (!grid || !activeBasin || !activeBasin.viewport) { activeSeedsCache = []; return 0; }
 
     const seeds = getSeedCells(cols, rows, activeBasin, grid);
@@ -492,6 +492,7 @@
     let blockedLegalNow = 0;
     let blockedPrediosNow = 0;
     let breachedVoluntaryNow = 0;
+    let legalLostNoShieldNow = 0;
     let edgeEncroachedNow = 0;
     let leapfroggedNow = 0;
     let prediosLostNoShieldNow = 0;
@@ -506,9 +507,13 @@
       const code = grid[r][c];
       if (HARD_BARRIERS.has(code)) return;
 
-      if (legalShieldEnabled && legalMask && legalMask[idx]) {
-        blockedLegalNow++;
-        return;
+      let isNoShieldLegal = false;
+      if (legalMask && legalMask[idx]) {
+        if (legalShieldEnabled) {
+          blockedLegalNow++;
+          return;
+        }
+        isNoShieldLegal = true;
       }
 
       let urbNb = 0;
@@ -574,7 +579,7 @@
       const voluntaryPenalty = (isVoluntaryPredio && prediosShieldEnabled) ? 10 : 0;
       const leapPenalty = isLeapfrog ? 6 : 0;
       const score = landScore + seedScore + flatScore + urbNb * 5.5 - voluntaryPenalty - leapPenalty + Math.random() * 2.5;
-      candidates.push({ r, c, score, isVoluntaryPredio, isEdgeBreach, isNoShieldPredio, isLeapfrog });
+      candidates.push({ r, c, score, isVoluntaryPredio, isEdgeBreach, isNoShieldPredio, isNoShieldLegal, isLeapfrog });
     };
 
     for (const s of seeds) {
@@ -620,6 +625,7 @@
       if (pick.isVoluntaryPredio) breachedVoluntaryNow++;
       if (pick.isEdgeBreach) edgeEncroachedNow++;
       if (pick.isNoShieldPredio) prediosLostNoShieldNow++;
+      if (pick.isNoShieldLegal) legalLostNoShieldNow++;
       if (pick.isLeapfrog) leapfroggedNow++;
       added++;
     }
@@ -630,15 +636,17 @@
     urbanStats.blockedVoluntaryBreached = (urbanStats.blockedVoluntaryBreached || 0) + breachedVoluntaryNow;
     urbanStats.edgeEncroached = (urbanStats.edgeEncroached || 0) + edgeEncroachedNow;
     urbanStats.prediosLostNoShield = (urbanStats.prediosLostNoShield || 0) + prediosLostNoShieldNow;
+    urbanStats.legalLostNoShield = (urbanStats.legalLostNoShield || 0) + legalLostNoShieldNow;
     urbanStats.leapfrogged = (urbanStats.leapfrogged || 0) + leapfroggedNow;
     urbanStats.blockedSlope = Math.max(urbanStats.blockedSlope, blockedSlopeNow);
 
     const noteEl = document.getElementById('stiDemoApplyNote');
     if (noteEl && (urbanStats.added > 0 || urbanStats.blockedLegal > 0 || urbanStats.blockedPredios > 0)) {
-      const blkL = urbanStats.blockedLegal > 0 ? ` · 🛡️ ${urbanStats.blockedLegal} Áreas Prot.` : '';
-      const blkP = urbanStats.blockedPredios > 0 ? ` · 🌿 ${urbanStats.blockedPredios} predios PSA` : '';
-      const brP = urbanStats.blockedVoluntaryBreached > 0 ? ` · ⚠️ ${urbanStats.blockedVoluntaryBreached} PSA cedidos` : '';
-      noteEl.textContent = `Expansión nueva (coral): +${urbanStats.added} celdas urb.${blkL}${blkP}${brP}`;
+      const blkL = urbanStats.blockedLegal > 0 ? ` \u00b7 \u{1F6E1}\uFE0F ${urbanStats.blockedLegal} SIDAP bloq.` : '';
+      const brL  = urbanStats.legalLostNoShield > 0 ? ` \u00b7 \u{1F6A8} ${urbanStats.legalLostNoShield} SIDAP inv.` : '';
+      const blkP = urbanStats.blockedPredios > 0 ? ` \u00b7 \u{1F33F} ${urbanStats.blockedPredios} PSA bloq.` : '';
+      const brP  = urbanStats.blockedVoluntaryBreached > 0 ? ` \u00b7 \u26A0\uFE0F ${urbanStats.blockedVoluntaryBreached} PSA inv.` : '';
+      noteEl.textContent = `Expansi\u00f3n nueva (coral): +${urbanStats.added} celdas urb.${blkL}${brL}${blkP}${brP}`;
       noteEl.style.color = '#fda4af';
     }
 
@@ -692,10 +700,13 @@
   }
 
   // ================= VISUALIZACIÓN DE EXPANSIÓN NUEVA Y SEMILLAS =================
-  function renderUrbanSeeds(ctx, ox, oy, mapW, mapH) {
+  function renderUrbanSeeds(ctx, ox, oy, mapW, mapH, forceMode) {
+    const _v = window._stiActiveView;
+    if (_v === 'conservacion') return 0;
+    if (_v === 'urbano' && !forceMode) return 0;
     const Supa = window.STISupabase;
     const ab = Supa && Supa.getActiveBasin();
-    if (!ab || !ab.viewport) return;
+    if (!ab || !ab.viewport) return 0;
 
     if (newUrbanCells.size > 0 && lastGridDims.cols > 0 && lastGridDims.rows > 0) {
       const cw = mapW / lastGridDims.cols;
@@ -703,8 +714,8 @@
       ctx.save();
     ctx.beginPath(); ctx.rect(ox, oy, mapW, mapH); ctx.clip();
       if (Supa.clipToBasin) Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.56)';
-      ctx.strokeStyle = 'rgba(253, 164, 175, 0.85)';
+      ctx.fillStyle = forceMode ? 'rgba(255, 107, 74, 0.78)' : 'rgba(244, 63, 94, 0.56)';
+      ctx.strokeStyle = forceMode ? 'rgba(255, 237, 213, 0.90)' : 'rgba(253, 164, 175, 0.85)';
       ctx.lineWidth = Math.max(0.6, Math.min(1.3, cw * 0.18));
       for (const idx of newUrbanCells) {
         const r = Math.floor(idx / lastGridDims.cols);
@@ -717,7 +728,7 @@
       ctx.restore();
     }
 
-    if (!showSeeds) return;
+    if (!showSeeds) return newUrbanCells.size;
     const vp = ab.viewport;
     const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
     const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;

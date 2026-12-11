@@ -327,7 +327,7 @@
     box.id = 'stiHidroPecBox';
     box.style.cssText = 'display:none; margin-top:7px; padding-top:6px; border-top:1px solid rgba(14,165,233,0.34); font-size:0.71rem;';
     box.innerHTML = `
-      <div style="font-size:0.71rem; color:#38bdf8; font-weight:700; margin-bottom:2px;">Balance Hidrológico y Pecuario Real (v5.9)</div>
+      <div style="font-size:0.71rem; color:#38bdf8; font-weight:700; margin-bottom:2px;">Balance Hidrológico y Pecuario Real (v7.1)</div>
       <div id="stiHidroKpis"></div>
       <canvas id="cvHidroRegime" width="250" height="66" style="width:100%; height:66px; background:#050b16; border:1px solid rgba(148,163,184,0.2); border-radius:5px; display:block; margin:4px 0;"></canvas>
       <div id="stiIuaBadge" style="padding:4px 6px; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.4); border-radius:5px; font-size:0.69rem; margin-bottom:5px;"></div>
