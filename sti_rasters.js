@@ -238,6 +238,11 @@
   }
 
   function clcToObsLayer(clc, elevM, slopeDeg, r, c) {
+    const _hfM = window._stiHighForestMask;
+    const _hfD = window._stiHighForestDims;
+    if (_hfM && _hfD && r >= 0 && r < _hfD.rows && c >= 0 && c < _hfD.cols) {
+      _hfM[r * _hfD.cols + c] = (clc === 9 && elevM >= 2650) ? 1 : 0;
+    }
     switch (clc) {
       case 1:
       case 2: return 7; // Zona Urbana
@@ -739,6 +744,11 @@
 
   // ================= ENRIQUECER PLANTILLA DE CUENCA CON LOS 3 RASTERS REALES =================
   async function enrichBasinTemplate(tpl, activeBasin, cols, rows, opts = {}) {
+    // [v7.1.3] Mascara de bosque altoandino real (CLC 9 con elev >= 2650 m)
+    if (Number(cols) > 0 && Number(rows) > 0) {
+      window._stiHighForestMask = new Uint8Array(Number(cols) * Number(rows));
+      window._stiHighForestDims = { cols: Number(cols), rows: Number(rows) };
+    }
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
     const emptyInside = !!opts.emptyInside;
     const cobSource = opts.cobSource || 'cob25';

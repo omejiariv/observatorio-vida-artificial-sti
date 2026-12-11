@@ -413,7 +413,7 @@
     card.open = true;
     card.innerHTML = `
       <summary>
-        <span>SERVICIOS SOCIO-ECOSISTÉMICOS (v6.0 · ISSE)</span>
+        <span>SERVICIOS SOCIO-ECOSISTÉMICOS (v7.1 · ISSE)</span>
         <span id="stiIssePill" style="font-size:0.70rem; padding:1px 7px; border-radius:10px; background:rgba(16,185,129,0.18); border:1px solid rgba(52,211,153,0.4);">ISSE --/100</span>
       </summary>
       <div id="stiSseGrid" class="sti-sse-grid"></div>

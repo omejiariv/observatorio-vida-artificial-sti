@@ -159,7 +159,7 @@
       modalEl.innerHTML = `
         <div id="stiGlossaryBox">
           <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(56,189,248,0.3); padding-bottom:8px; margin-bottom:10px;">
-            <strong style="font-size:14px; color:#7dd3fc;">📖 Guía de Indicadores y Variables del Modelo (v6.1)</strong>
+            <strong style="font-size:14px; color:#7dd3fc;">📖 Guía de Indicadores y Variables del Modelo (v7.1)</strong>
             <button type="button" id="btnCloseGloss" class="btn sm" style="font-size:11px;">Cerrar ✕</button>
           </div>
           ${GLOSSARY.map(g => `

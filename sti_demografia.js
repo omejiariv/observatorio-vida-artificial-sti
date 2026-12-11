@@ -364,6 +364,26 @@
 
   const HARD_BARRIERS = new Set([-2, 6, 7, 8, 12, 13, 14, 15, 16]);
 
+  function clearExpansion() {
+    newUrbanCells.clear();
+    lastUrbanPop = 0;
+    lastSimYear = 0;
+    urbanStats.added = 0;
+    urbanStats.blockedLegal = 0;
+    urbanStats.legalLostNoShield = 0;
+    urbanStats.blockedPredios = 0;
+    urbanStats.blockedVoluntaryBreached = 0;
+    urbanStats.edgeEncroached = 0;
+    urbanStats.leapfrogged = 0;
+    urbanStats.prediosLostNoShield = 0;
+    urbanStats.blockedLogged = 0;
+    const noteEl = document.getElementById('stiDemoApplyNote');
+    if (noteEl && /Expansi[o\u00f3]n nueva/i.test(noteEl.textContent || '')) {
+      noteEl.textContent = noteEl.dataset.baseText || '';
+      noteEl.style.color = '#94a3b8';
+    }
+  }
+
   function seedInitialUrban({ grid, cols, rows, activeBasin }) {
     lastUrbanPop = 0;
     lastSimYear = 0;
@@ -646,6 +666,7 @@
       const brL  = urbanStats.legalLostNoShield > 0 ? ` \u00b7 \u{1F6A8} ${urbanStats.legalLostNoShield} SIDAP inv.` : '';
       const blkP = urbanStats.blockedPredios > 0 ? ` \u00b7 \u{1F33F} ${urbanStats.blockedPredios} PSA bloq.` : '';
       const brP  = urbanStats.blockedVoluntaryBreached > 0 ? ` \u00b7 \u26A0\uFE0F ${urbanStats.blockedVoluntaryBreached} PSA inv.` : '';
+      if (!noteEl.dataset.baseText && !/Expansi[o\u00f3]n nueva/i.test(noteEl.textContent || '')) noteEl.dataset.baseText = noteEl.textContent || '';
       noteEl.textContent = `Expansi\u00f3n nueva (coral): +${urbanStats.added} celdas urb.${blkL}${brL}${blkP}${brP}`;
       noteEl.style.color = '#fda4af';
     }
@@ -894,7 +915,7 @@
     box.id = 'stiDemoBox';
     box.style.cssText = 'display:none; margin-top:7px; padding-top:6px; border-top:1px solid rgba(56,189,248,0.28); font-size:0.72rem;';
     box.innerHTML = `
-      <div style="font-size:0.71rem; color:#7dd3fc; font-weight:700; margin-bottom:2px;">Motor Demográfico Real (v5.8 · Matriz Maestra)</div>
+      <div style="font-size:0.71rem; color:#7dd3fc; font-weight:700; margin-bottom:2px;">Motor Demográfico Real (v7.1 · Matriz Maestra)</div>
       <div id="stiDemoMeta" style="font-size:0.68rem; color:#94a3b8; margin-bottom:4px;"></div>
       <div id="stiDemoKpis"></div>
       <canvas id="cvDemoCurve" width="250" height="82" style="width:100%; height:82px; background:#050b16; border:1px solid rgba(148,163,184,0.2); border-radius:5px; display:block;"></canvas>
@@ -1004,6 +1025,7 @@
       getSummary: () => computeSummary(activeRow),
       getPopulationAtSimYear: simYear => activeRow ? Math.max(10, Math.round(evalPopulation(activeRow, BASE_SIM_YEAR + (Number(simYear) || 0)))) : null,
       getPyramidWeights: () => { const s = computeSummary(activeRow); return s ? s.pyramidWeights : null; },
+      clearExpansion,
       renderUrbanSeeds,
       reconcileCohorts,
       seedInitialUrban,

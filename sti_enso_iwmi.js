@@ -53,7 +53,7 @@
       '<div style="width:min(1360px,97vw);height:93vh;display:flex;flex-direction:column;background:#0b1426;border:1px solid #f97316;border-radius:10px;overflow:hidden;box-shadow:0 20px 54px rgba(0,0,0,0.85);color:#e2e8f0;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#0f172a;border-bottom:1px solid rgba(249,115,22,0.35);">' +
           '<div>' +
-            '<strong style="font-size:14px;color:#fdba74;">🌡️ Monitor ENSO en Vivo — IWMI / IRI Outlook (v6.8)</strong>' +
+            '<strong style="font-size:14px;color:#fdba74;">🌡️ Monitor ENSO en Vivo — IWMI / IRI Outlook (v7.1)</strong>' +
             '<div style="font-size:10.5px;color:#94a3b8;">Plumas multimodelo IRI · Últimas 22 temporadas · Gauge Niño 3.4 · Mapa pronóstico Colombia / Antioquia (GFS / GEFS / WeatherNext2)</div>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +

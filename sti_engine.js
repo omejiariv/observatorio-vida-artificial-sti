@@ -327,6 +327,8 @@
     realElevGrid = null;
     realRainGrid = null;
     realBioMeta = null;
+    window._stiHighForestMask = null;
+    window._stiHighForestDims = null;
     realCobNative = null;
     savedBasinInit = null;
     baseAnnualRainMm = 1065;
@@ -566,14 +568,18 @@
     const children08 = totals[0], families = totalPop / 5;
     const hpc = haPerCell();
 
-    let maizeC = 0, beanC = 0, forestC = 0, rechargeC = 0, riverC = 0, urbanC = 0, parkC = 0;
+    let maizeC = 0, beanC = 0, forestC = 0, highForestC = 0, rechargeC = 0, riverC = 0, urbanC = 0, parkC = 0;
+    const _hfMask = (realBioMeta && window._stiHighForestMask && window._stiHighForestMask.length === SROWS * SCOLS) ? window._stiHighForestMask : null;
     for (let r = 0; r < SROWS; r++) {
       for (let c = 0; c < SCOLS; c++) {
         const v = stiGrid[r][c];
         if (v === 2) maizeC++;
         else if (v === 3) beanC++;
         else if (v === 4) forestC++;
-        else if (v === 5) rechargeC++;
+        else if (v === 5) {
+          rechargeC++;
+          if (_hfMask && _hfMask[r * SCOLS + c] === 1) highForestC++;
+        }
         else if (v === 6) riverC++;
         else if (v === 7) urbanC++;
         else if (v === 9) parkC++;
@@ -581,10 +587,11 @@
     }
 
     const maizeHa = maizeC * hpc, beanHa = beanC * hpc;
-    const forestHa = forestC * hpc, rechargeHa = rechargeC * hpc;
+    const forestHa = (forestC + highForestC) * hpc, rechargeHa = rechargeC * hpc;
     const refForestHa = Math.max(50, initForestHa || (300 * areaRatio()));
     const forestPct = Math.min(100, (forestHa / refForestHa) * 100);
-    const forestShare = (forestHa + rechargeHa) / Math.max(100, 580 * areaRatio());
+    // [v7.1.3] Sin doble conteo: bosque altoandino (>=2.650 m) ya esta contenido en rechargeHa
+    const forestShare = (forestC * hpc + rechargeHa) / Math.max(100, 580 * areaRatio());
 
     // 1. HIDROLOGÍA + EMBALSE POR USO + ACUÍFERO + POZOS
     aquiferCapM3 = computeAquiferCapacityM3();
@@ -984,9 +991,10 @@
   function recalcInitialStocksFromMap() {
     const hpc = haPerCell();
     let fCells = 0, coalCells = 0, landCells = 0, aqCells = 0;
+    const _hfMaskInit = (window._stiHighForestMask && window._stiHighForestMask.length === SROWS * SCOLS) ? window._stiHighForestMask : null;
     for (let r = 0; r < SROWS; r++)
       for (let c = 0; c < SCOLS; c++) {
-        if (stiGrid[r][c] === 4) fCells++;
+        if (stiGrid[r][c] === 4 || (stiGrid[r][c] === 5 && _hfMaskInit && _hfMaskInit[r * SCOLS + c] === 1)) fCells++;
         else if (stiGrid[r][c] === 12) coalCells++;
         else if (stiGrid[r][c] === 13) landCells++;
         if (aqMask[r][c] === 1) aqCells++;
@@ -1288,6 +1296,13 @@
     const clim = s.clim;
     window._stiActiveView = stiView;
     if (Number.isFinite(s.totalPop) && s.totalPop > 0) window._stiLivePop = s.totalPop;
+    if (typeof monthIndex === 'number') {
+      if (monthIndex === 0 && (window._stiPrevMonthIdx || 0) > 0) {
+        window._stiLivePop = 0;
+        if (window.STIDemografia && window.STIDemografia.clearExpansion) window.STIDemografia.clearExpansion();
+      }
+      window._stiPrevMonthIdx = monthIndex;
+    }
     window._stiLiveClimate = clim;
     try {
       const _limCand = s.limiting || s.limitingStave || s.limitStave || s.minStave || s.weakest ||
