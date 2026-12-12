@@ -5,11 +5,11 @@
    - Separación formal: Infraestructura (Hardware) vs. Tecnología (Software)
    - PTAP (sensible a turbiedad/bosque) + PTAR (remoción DBO + biosólidos)
    - Operación de Embalse por uso (Consumo, Riego, Energía, Multipropósito)
-   - Movilidad DensUrbam (m²/hab) + Calidad del aire (PM2.5) + DHS / Pisos
+   - Movilidad urbana (m²/hab) + Calidad del aire (PM2.5) + DHS / Pisos
    - Capa vectorial de infraestructura gris/verde + Diagnóstico narrativo
    ============================================================================ */
 (() => {
-  // Módulos espaciales de movilidad (m²/hab) calibrados de DensUrbam
+  // Módulos espaciales de movilidad (m²/hab) calibrados de movilidad urbana
   const MODE_SPACE_M2 = {
     walk:  2.3,
     bike:  5.0,
@@ -55,7 +55,7 @@
       id: 'urbano',
       label: 'Muy Urbano (Metropolitano)',
       localFoodWeight: 0.12, // Importa mayoría de alimentos -> evalúa Huella Externa
-      landfillDensity: 1.08, // Compactación Altair (DensUrbam)
+      landfillDensity: 1.08, // Compactación urbana
       dhv: 3.05,             // Densidad habitacional base Valle de Aburrá
       aphFrac: 0.42,
       defaults: {
@@ -256,7 +256,7 @@
       auto:  wAuto / sumW
     };
 
-    // Huella espacial de movilidad (m²/hab) según DensUrbam
+    // Huella espacial de movilidad (m²/hab) según arquetipo urbano
     const mobSpaceM2Hab =
       share.walk  * MODE_SPACE_M2.walk +
       share.bike  * MODE_SPACE_M2.bike +
@@ -291,7 +291,7 @@
     // OMS guía anual: <=10 excelente, 25 límite moderado, >=50 crítico
     const airQualityScore = Math.max(0, Math.min(100, ((55 - pm25UgM3) / 45) * 100));
 
-    // Espacio público efectivo (10 m²/hab DensUrbam) y Árboles urbanos (0.33 arb/hab)
+    // Espacio público efectivo (10 m²/hab estándar) y Árboles urbanos (0.33 arb/hab)
     const parkM2 = Math.max(1, (ctx.parkCells + ctx.forestHa * 0.12) * 10000);
     const pubSpaceM2Hab = Math.min(30, parkM2 / Math.max(1, ctx.totalPop));
     const pubSpaceScore = Math.min(100, (pubSpaceM2Hab / 10) * 100);
@@ -317,7 +317,7 @@
     };
   }
 
-  // ================= 4. DHS Y PISOS SOSTENIBLES (FÓRMULA DENSURBAM) =================
+  // ================= 4. DHS Y PISOS SOSTENIBLES (MÓDULO URBANO) =================
   function computeDensUrbamMetrics(archKey, totalPop, areaKm2, limitingVal) {
     const arch = ARCHETYPES[archKey] || ARCHETYPES.rural;
     const areaHa = Math.max(1, areaKm2 * 100);
@@ -327,7 +327,7 @@
     const pSost = totalPop * sustFactor;
     const dhsHabHa = pSost / areaHa;
     const aphHa = Math.max(1, areaHa * arch.aphFrac);
-    // Fórmula directa de DensUrbam (IRS DHS!AC4): ROUNDUP(1.5 * (P_sost / DHV) / (100 * APH), 0)
+    // Fórmula de capacidad habitacional: ROUNDUP(1.5 * (P_sost / DHV) / (100 * APH), 0)
     const pisos = Math.max(1, Math.ceil((1.5 * (pSost / arch.dhv)) / (100 * aphHa)));
     return { curDens, dhsHabHa, pSost, pisos };
   }

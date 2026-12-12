@@ -4,7 +4,7 @@
 <meta name="google" content="notranslate" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Observatorio de Vida Artificial y Seguridad Territorial v7.1</title>
+<title>Observatorio de Vida Artificial y Seguridad Territorial v7.2</title>
 
 <style>
 
@@ -625,7 +625,7 @@
       <img src="https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/imagenes/CuencaVerdeLogo_V1.JPG" alt="Logo CuencaVerde" />
     </div>
     <div class="brand">
-      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v7.1</span></h1>
+      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v7.2</span></h1>
       <p>Autómatas celulares, ecohidrología espacial, hidrogeología de pozos y Barril de Liebig</p>
     </div>
   </div>
@@ -633,8 +633,7 @@
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-mode="conway">1. Laboratorio Conway</button>
     <button class="tab-btn" data-mode="cuenca">2. CuencaLab (MDE)</button>
-    <button class="tab-btn" data-mode="taller">3. Taller: 5 Retos</button>
-    <button class="tab-btn" data-mode="sti">4. Seguridad Territorial Integral</button>
+    <button class="tab-btn" data-mode="sti">3. Seguridad Territorial Integral</button>
   </nav>
 
   <div class="header-actions">
@@ -788,9 +787,14 @@
   <!-- COLUMNA 3: CONTROLES -->
   <aside class="col-controls">
 
-    <!-- PANEL MODO 1: CONWAY -->
+    <!-- PANEL MODO 1: CONWAY + SUB-PESTANA TALLER 5 RETOS -->
     <div class="card" id="panelConway">
       <h2>Laboratorio Conway <span id="ruleNotation" style="font-family:var(--mono); color:var(--accent-2);">B3/S23</span></h2>
+      <div class="subtabs" id="conwaySubtabs" style="margin-bottom:8px;">
+        <button type="button" class="subtab-btn active" data-conway-sub="sim">Simulador B/S</button>
+        <button type="button" class="subtab-btn" data-conway-sub="taller">Taller: 5 Retos</button>
+      </div>
+      <div id="conwaySimBody">
       <details class="guide-drawer" open>
         <summary>Reglas del Juego y Vecindad de Moore</summary>
         <div class="guide-content">
@@ -840,6 +844,18 @@
         <div class="rule-row" id="surviveRow"><span class="rule-tag">S</span></div>
       </div>
       <div class="info-box" id="conwayNote"></div>
+      </div><!-- /conwaySimBody -->
+
+      <!-- SUB-PESTANA DE MODO 1: TALLER PROGRESIVO (5 RETOS) -->
+      <div class="hidden" id="panelTaller">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:0.78rem;color:#e0f2fe;">Taller Progresivo (5 Retos)</strong>
+          <span id="tallerScore" style="font-family:var(--mono); color:var(--accent-2); font-size:0.76rem; font-weight:700;">0 / 5</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div id="tallerLiveStatus" class="status-banner">Selecciona un reto y pon a prueba tu hipótesis en el lienzo.</div>
+        <div class="challenge-list" id="challengeList"></div>
+      </div>
     </div>
 
     <!-- PANEL MODO 2: CUENCALAB -->
@@ -890,14 +906,6 @@
       <div class="info-box">
         <strong>Filtro ripario:</strong> Las plumas magenta bajan por máxima pendiente (<strong>D8</strong>). Pinta una barrera de <strong>Bosque / Ripario</strong> antes del cauce.
       </div>
-    </div>
-
-    <!-- PANEL MODO 3: TALLER -->
-    <div class="card hidden" id="panelTaller">
-      <h2>Taller Progresivo <span id="tallerScore" style="font-family:var(--mono); color:var(--accent-2);">0 / 5</span></h2>
-      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-      <div id="tallerLiveStatus" class="status-banner">Selecciona un reto y pon a prueba tu hipótesis en el lienzo.</div>
-      <div class="challenge-list" id="challengeList"></div>
     </div>
 
     <!-- PANEL MODO 4: CABINA TERRITORIAL v4.5 (5 SUB-PESTAÑAS) -->
@@ -1256,7 +1264,7 @@
         </details>
 
         <div class="info-box" id="stiInfraSummary">
-          Indicadores DensUrbam (DHS, pisos, huella vial m²/hab y PM2.5) se actualizan al simular.
+          Indicadores urbanos (DHS, pisos sostenibles, huella vial m²/hab y PM2.5) se actualizan al simular.
         </div>
       </div>
 
@@ -1372,7 +1380,7 @@
 </main>
 
 <footer class="app-footer">
-  <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial v7.1 · Compatible SIHCLI-POTER</span>
+  <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial v7.2 · Compatible SIHCLI-POTER</span>
   <span class="author-sign">omejiar-2026</span>
 </footer>
 
@@ -1526,5 +1534,6 @@
   setInterval(mountManualBtn, 2000);
 })();
 </script>
+<script src="sti_taller_sti.js"></script>
 </body>
 </html>

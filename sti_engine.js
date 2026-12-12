@@ -1249,7 +1249,7 @@
     const m = s.mob;
     const w = s.wt;
     box.innerHTML = `
-      <strong>DensUrbam:</strong> DHS <strong>${dm.dhsHabHa.toFixed(1)} hab/ha</strong> (actual ${dm.curDens.toFixed(1)}) · Altura: <strong>${dm.pisos} piso${dm.pisos === 1 ? '' : 's'}</strong><br/>
+      <strong>Morfología Urbana:</strong> DHS <strong>${dm.dhsHabHa.toFixed(1)} hab/ha</strong> (actual ${dm.curDens.toFixed(1)}) · Altura: <strong>${dm.pisos} piso${dm.pisos === 1 ? '' : 's'}</strong><br/>
       <strong>Movilidad y Aire:</strong> Huella vial <strong>${m.mobSpaceM2Hab.toFixed(1)} m²/hab</strong> · PM2.5: <strong>${m.pm25UgM3.toFixed(1)} µg/m³</strong><br/>
       <strong>PTAP/PTAR:</strong> Pérdidas red ${(w.networkLossFrac * 100).toFixed(0)}% · Lodos PTAR ${w.biosolidsTonMonth.toFixed(1)} t/mes (${infraCfg.biosolidsMode}) · Esfuerzo gris: <strong>${m.grayEffort}%</strong>
     `;
@@ -2230,7 +2230,7 @@
         <div class="sub">${s.mob.arch.label} · ${Math.round(s.clim.annualRainMm)} mm/a</div>
       </div>
       <div class="kpi">
-        <div class="label">Población · DHS DensUrbam</div>
+        <div class="label">Población · DHS</div>
         <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;">· ${s.densMetrics.pisos} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
         <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} (act. ${s.densMetrics.curDens.toFixed(1)}) hab/ha · ${fmtNum(s.children08)} niños</div>
       </div>
@@ -2354,7 +2354,7 @@
         : '';
       const bioInfo = realBioMeta
         ? ` · Biofísica real (${realBioMeta.cobSourceLabel || 'Cob25m'} + DEM ${realBioMeta.minElevM}–${realBioMeta.maxElevM}m + PPAM ${realBioMeta.meanRainMm}mm/a)`
-        : ' · 18 coberturas + capa vectorial PTAP/PTAR y movilidad DensUrbam';
+        : ' · 18 coberturas + capa vectorial PTAP/PTAR y movilidad urbana';
       hint.textContent = `Mapa ${SCOLS}×${SROWS} (${haPerCell().toFixed(1)} ha/celda)${bInfo}${bioInfo}.`;
     }
     const leg = document.getElementById('legendBox');

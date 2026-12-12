@@ -48,8 +48,8 @@
     },
     {
       key: 'DHS',
-      title: 'DHS / DENSURBAM — Densidad Habitacional Sostenible',
-      match: /\bDHS\b|DENSURBAM/i,
+      title: 'DHS — Densidad Habitacional Sostenible',
+      match: /\bDHS\b|Densidad Habitacional/i,
       summary: 'Densidad poblacional efectiva (hab/ha) contrastada contra la altura promedio (pisos) y la capacidad de soporte urbano-ambiental.',
       detail: 'Evalúa si el crecimiento se absorbe en altura con espacio público o mediante expansión horizontal que sella suelos permeables.'
     },

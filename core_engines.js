@@ -1080,9 +1080,15 @@
     document.getElementById('btnFreezeGhost').classList.toggle('hidden', !isSTI);
     document.getElementById('scienceTipCard').classList.toggle('hidden', isSTI);
 
-    document.getElementById('panelConway').classList.toggle('hidden', App.activeMode !== 'conway');
+    const isConwayGroup = (App.activeMode === 'conway' || App.activeMode === 'taller');
+    document.getElementById('panelConway').classList.toggle('hidden', !isConwayGroup);
+    const simBodyEl = document.getElementById('conwaySimBody');
+    if (simBodyEl) simBodyEl.classList.toggle('hidden', App.activeMode !== 'conway');
     document.getElementById('panelCuenca').classList.toggle('hidden', App.activeMode !== 'cuenca');
     document.getElementById('panelTaller').classList.toggle('hidden', App.activeMode !== 'taller');
+    document.querySelectorAll('[data-conway-sub]').forEach(sb => {
+      sb.classList.toggle('active', sb.dataset.conwaySub === (App.activeMode === 'taller' ? 'taller' : 'sim'));
+    });
     document.getElementById('panelSTI').classList.toggle('hidden', !isSTI);
     document.getElementById('wrapControl').classList.toggle('hidden', App.simEngine !== 'conway');
 
