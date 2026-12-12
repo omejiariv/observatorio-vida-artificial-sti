@@ -2445,9 +2445,9 @@
     buildAgeSliders();
 
     // 6 sub-pestañas
-    document.querySelectorAll('.subtab-btn').forEach(btn => {
+    document.querySelectorAll('#panelSTI .subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.subtab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('#panelSTI .subtab-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const target = btn.dataset.subtab;
         ['escenarios', 'demo', 'clima', 'acuifero', 'infratec', 'asamblea'].forEach(k => {

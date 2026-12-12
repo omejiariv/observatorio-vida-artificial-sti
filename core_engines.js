@@ -792,7 +792,9 @@
       loadCuencaScenario('fragmentada'); App.running = true; App.updatePlayButton();
       setStatusBanner('Pinta <strong>Bosque / Ripario</strong> para interceptar plumas: meta Calidad ≥ 78 y Regulación ≥ 65 (12 ciclos).');
     }
-    App.updateModeUI(); renderChallengeList(); App.render();
+    App.updateModeUI();
+    try { renderChallengeList(); } catch (err) { console.error('[Taller Conway]', err); }
+    App.render();
   }
 
   function evaluateChallenges() {
