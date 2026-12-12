@@ -1058,12 +1058,39 @@
         });
         activeCellCount = tpl.activeCellCount || 0;
       } else if (customGeoJSON && opts.useGeo !== false) {
-        window._stiCustomGeoContext = null;
-    if (Supa) Supa.clearActiveBasin();
+        if (Supa) Supa.clearActiveBasin();
         clearRealBioData();
-        activeCellCount = 0;
         tpl = Geo.rasterizeGeoJSON(customGeoJSON, SCOLS, SROWS);
+        activeCellCount = tpl.activeCellCount || 0;
+        const _gm = tpl.meta || {};
+        if (_gm.isWGS84) {
+          const _prev = window._stiCustomGeoContext || {};
+          const _vp = _gm.viewport || {
+            vxMin: _gm.bounds[0], vyMin: _gm.bounds[1],
+            vxMax: _gm.bounds[2], vyMax: _gm.bounds[3],
+            spanX: Math.max(1e-6, _gm.bounds[2] - _gm.bounds[0]),
+            spanY: Math.max(1e-6, _gm.bounds[3] - _gm.bounds[1])
+          };
+          window._stiCustomGeoContext = {
+            ..._prev,
+            nombre: _prev.nombre || _gm.name || 'GeoJSON local',
+            codigo: 'GEOJSON',
+            nivel: 'LOCAL',
+            bounds: [_vp.vxMin, _vp.vyMin, _vp.vxMax, _vp.vyMax],
+            rawBounds: _gm.rawBounds || _gm.bounds,
+            viewport: _vp,
+            polys: tpl.contourPolys || [],
+            insideMask: tpl.insideMask || null,
+            area_km2: _gm.areaKm2 > 0 ? _gm.areaKm2 : areaKm2,
+            cols: SCOLS,
+            rows: SROWS
+          };
+        } else {
+          window._stiCustomGeoContext = null;
+        }
       } else {
+        window._stiCustomGeoContext = null;
+        window._stiCustomGeoReqSeq = (window._stiCustomGeoReqSeq || 0) + 1;
         if (Supa) Supa.clearActiveBasin();
         clearRealBioData();
         activeCellCount = 0;
@@ -2591,15 +2618,9 @@
         try {
           const parsed = JSON.parse(ev.target.result);
           clearRealBasin();
-          const tpl = Geo.rasterizeGeoJSON(parsed, SCOLS, SROWS);
+          let tpl = Geo.rasterizeGeoJSON(parsed, SCOLS, SROWS);
           customGeoJSON = parsed;
-          const gMeta = tpl.meta || {};
-          const gVp = gMeta.viewport || {
-            vxMin: gMeta.bounds[0], vyMin: gMeta.bounds[1],
-            vxMax: gMeta.bounds[2], vyMax: gMeta.bounds[3],
-            spanX: Math.max(1e-6, gMeta.bounds[2] - gMeta.bounds[0]),
-            spanY: Math.max(1e-6, gMeta.bounds[3] - gMeta.bounds[1])
-          };
+          let gMeta = tpl.meta || {};
 
           if (gMeta.areaKm2 > 0) {
             areaKm2 = gMeta.areaKm2;
@@ -2607,6 +2628,22 @@
             const aInp = document.getElementById('stiAreaKm2');
             if (aInp) aInp.value = String(areaKm2);
           }
+
+          // [v7.2.9] Ajustar SCOLS/SROWS antes de construir geoCtx y llamar a resetSim
+          const targetDims = getTargetDims();
+          if (targetDims.cols !== SCOLS || targetDims.rows !== SROWS) {
+            SCOLS = targetDims.cols;
+            SROWS = targetDims.rows;
+            tpl = Geo.rasterizeGeoJSON(parsed, SCOLS, SROWS);
+            gMeta = tpl.meta || {};
+          }
+
+          const gVp = gMeta.viewport || {
+            vxMin: gMeta.bounds[0], vyMin: gMeta.bounds[1],
+            vxMax: gMeta.bounds[2], vyMax: gMeta.bounds[3],
+            spanX: Math.max(1e-6, gMeta.bounds[2] - gMeta.bounds[0]),
+            spanY: Math.max(1e-6, gMeta.bounds[3] - gMeta.bounds[1])
+          };
           if (gMeta.totalPop > 0) {
             initPop = gMeta.totalPop;
             if (pMax < initPop * 1.6) pMax = Math.round(initPop * 1.8);
@@ -2704,7 +2741,7 @@
               addLog(`Rasters reales acoplados a "${file.name}" (${zTxt}, ${pTxt}).`, 'info');
             } catch (rErr) {
               if (reqId !== window._stiCustomGeoReqSeq) return;
-              console.warn('[GeoJSON Rasters v7.2.7]', rErr);
+              console.warn('[GeoJSON Rasters v7.2.9]', rErr);
               setGeoSt(`GeoJSON local: ${geoCtx.nombre} (${areaKm2} km² · sin rasters reales: ${rErr.message})`, '#fbbf24');
               addLog(`No se pudieron cargar rasters reales para el GeoJSON: ${rErr.message}`, 'warn');
             }
