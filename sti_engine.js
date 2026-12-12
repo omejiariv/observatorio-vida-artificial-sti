@@ -2581,6 +2581,15 @@
           }
 
           stiGrid = tpl.grid; aqMask = tpl.aqMask;
+          if (tpl.elevGrid) realElevGrid = tpl.elevGrid;
+          if (tpl.rainGrid) {
+            realRainGrid = tpl.rainGrid;
+            let sP = 0, nP = 0;
+            for (let r = 0; r < SROWS; r++) for (let c = 0; c < SCOLS; c++) {
+              if (stiGrid[r][c] !== -2 && Number.isFinite(realRainGrid[r][c])) { sP += realRainGrid[r][c]; nP++; }
+            }
+            if (nP > 0) baseAnnualRainMm = Math.round(sP / nP);
+          }
           ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, tpl.riverRows || riverRows, SCOLS, SROWS);
           riverRows = tpl.riverRows; profileElev = tpl.profileElev;
           bocatoma = tpl.bocatoma; bridge = tpl.bridge; embalse = tpl.embalse;

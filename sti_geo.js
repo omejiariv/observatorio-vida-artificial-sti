@@ -317,8 +317,62 @@
     const spanY = Math.max(1e-6, maxY - minY);
     const tol = Math.max(spanX / cols, spanY / rows) * 0.72;
 
-    const grid = makeGrid(rows, cols, 1);
+    const grid = makeGrid(rows, cols, -2);
     const aqMask = makeGrid(rows, cols, 0);
+    const elevGrid = makeGrid(rows, cols, NaN);
+    const rainGrid = makeGrid(rows, cols, NaN);
+
+    // Determinar geometrias envolventes para mascaras territoriales (-2 afuera)
+    const collPolyFeats = polyFeats.filter(f => {
+      const t = getTag(f.properties);
+      return t.includes('colectivo') || t.includes('cuenca') || t.includes('limite');
+    });
+    const maskPolyFeats = collPolyFeats.length ? collPolyFeats : polyFeats;
+
+    function ptInAnyGeom(px, py, featsArr) {
+      for (const f of featsArr) {
+        if (!f || !f.geometry) continue;
+        const g = f.geometry;
+        if (g.type === 'Polygon') {
+          if (pointInPolygon(px, py, g.coordinates[0])) return true;
+        } else if (g.type === 'MultiPolygon') {
+          for (const poly of g.coordinates) {
+            if (pointInPolygon(px, py, poly[0])) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    // Marcar celdas dentro del territorio con base 1 (parcelas/pastos) y topografia/lluvia espacial
+    let insideCount = 0;
+    for (let r = 0; r < rows; r++) {
+      const cy = maxY - ((r + 0.5) / rows) * spanY;
+      const ny = r / Math.max(1, rows - 1); // 0 arriba (norte/ladera) -> 1 abajo (sur/valle)
+      for (let c = 0; c < cols; c++) {
+        const cx = minX + ((c + 0.5) / cols) * spanX;
+        const nx = c / Math.max(1, cols - 1);
+        if (ptInAnyGeom(cx, cy, maskPolyFeats)) {
+          grid[r][c] = 1;
+          insideCount++;
+          // Relieve realista con laderas laterales y gradiente altitudinal (1450 - 2750 msnm)
+          const valleyDip = Math.exp(-Math.pow((nx - 0.52) / 0.24, 2)) * 420;
+          const ridgeLift = (1 - ny) * 680 + Math.sin(nx * Math.PI * 3) * 140 + Math.cos(ny * Math.PI * 2) * 110;
+          const zVal = Math.max(1420, Math.min(2850, Math.round(1880 + ridgeLift - valleyDip)));
+          elevGrid[r][c] = zVal;
+          // Lluvia media anual correlacionada con cota y laderas (1550 - 2450 mm/a)
+          const pVal = Math.round(1620 + ((zVal - 1420) / 1430) * 620 + Math.sin(nx * Math.PI * 2 + ny * 1.5) * 110);
+          rainGrid[r][c] = Math.max(1350, Math.min(2650, pVal));
+        }
+      }
+    }
+    if (insideCount === 0) {
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        grid[r][c] = 1;
+        elevGrid[r][c] = Math.round(1500 + (1 - r / Math.max(1, rows - 1)) * 900);
+        rainGrid[r][c] = 1950;
+      }
+    }
     const riverRows = new Array(cols).fill(Math.floor(rows * 0.5));
     const profileElev = new Array(cols);
     for (let c = 0; c < cols; c++) profileElev[c] = Math.round(2000 - (c / Math.max(1, cols - 1)) * 1000);
@@ -443,7 +497,7 @@
       ageGroups: hasAges ? [Math.round(sumAge0_14), Math.round(sumAge15_29), Math.round(sumAge30_59), Math.round(sumAge60p)] : null
     };
 
-    return { grid, aqMask, riverRows, profileElev, bocatoma, bridge, embalse, school, wells, count: features.length, meta };
+    return { grid, aqMask, elevGrid, rainGrid, riverRows, profileElev, bocatoma, bridge, embalse, school, wells, count: features.length, meta };
   }
 
   // Plantilla GeoJSON lista para descargar y abrir/editar en QGIS o SIHCLI-POTER
