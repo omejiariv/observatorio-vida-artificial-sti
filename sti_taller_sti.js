@@ -40,8 +40,25 @@
     return (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : null;
   }
 
+  function getLiveLimitingFromHUD() {
+    const cards = document.querySelectorAll('.kpi-card');
+    if (cards && cards[4]) {
+      const valEl = cards[4].querySelector('.value');
+      const raw = (valEl ? valEl.textContent : cards[4].textContent) || '';
+      const clean = raw.replace(/[\u24d8\u2139\ufe0f]/g, '').replace(/([)%])\s*i\b/g, '$1').replace(/\s+/g, ' ').trim();
+      if (clean && !/Sin superar/i.test(clean)) return clean;
+    }
+    if (window._stiLiveLimit && window._stiLiveLimit.label) {
+      return `${window._stiLiveLimit.label} (${window._stiLiveLimit.val}%)`;
+    }
+    return '';
+  }
+
   function getServices() {
-    return (window.STIServicios && window.STIServicios.getState) ? window.STIServicios.getState() : null;
+    const s = (window.STIServicios && window.STIServicios.getState) ? window.STIServicios.getState() : null;
+    const hudLim = getLiveLimitingFromHUD();
+    if (s && hudLim) return Object.assign({}, s, { limLabel: hudLim });
+    return s;
   }
 
   function getSimYear() {
@@ -289,12 +306,16 @@
     return { doneCount, states };
   }
 
-  function renderDrawer() {
+  let lastRenderSig = '';
+  function renderDrawer(force) {
     const box = document.getElementById(DRAWER_ID);
     if (!box) return;
     const { doneCount, states } = evaluateAll();
     const cur = states[currentStep] || states[0];
     const pct = Math.round((doneCount / STEPS.length) * 100);
+    const sig = `${currentStep}|${tutorMode}|${doneCount}|${cur.done}|${cur.detail}|${statusBanner}`;
+    if (!force && sig === lastRenderSig) return;
+    lastRenderSig = sig;
 
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#0f172a,#0c4a6e);border-bottom:1px solid #334155;">
@@ -355,41 +376,54 @@
       </div>
     `;
 
-    box.querySelector('#stiTallerClose')?.addEventListener('click', close);
-    box.querySelector('#stiTutorToggle')?.addEventListener('change', e => {
-      tutorMode = !!e.target.checked;
-      statusBanner = tutorMode ? 'Modo Tutor activado: puedes ver la explicación y ejecutar la ruta sugerida en cada paso.' : '';
-      renderDrawer();
-    });
-    box.querySelectorAll('[data-ts-step]').forEach(b => {
-      b.addEventListener('click', () => {
-        currentStep = Number(b.getAttribute('data-ts-step')) || 0;
-        statusBanner = '';
-        renderDrawer();
+    // Eventos delegados persistentes en el contenedor (inmunes al auto-refresh)
+    if (!box.dataset.delegated) {
+      box.dataset.delegated = '1';
+      box.addEventListener('click', e => {
+        const t = e.target && e.target.closest('button');
+        if (!t) return;
+        if (t.id === 'stiTallerClose') { close(); return; }
+        if (t.hasAttribute('data-ts-step')) {
+          currentStep = Number(t.getAttribute('data-ts-step')) || 0;
+          statusBanner = '';
+          renderDrawer(true);
+          return;
+        }
+        if (t.id === 'stiTallerPrev') {
+          if (currentStep > 0) { currentStep--; statusBanner = ''; renderDrawer(true); }
+          return;
+        }
+        if (t.id === 'stiTallerVerify') {
+          statusBanner = '';
+          renderDrawer(true);
+          return;
+        }
+        if (t.id === 'stiTallerNext') {
+          if (currentStep < STEPS.length - 1) {
+            currentStep++;
+            statusBanner = '';
+            renderDrawer(true);
+          } else {
+            statusBanner = '¡Has recorrido todo el flujo del Taller Integral de Seguridad Territorial!';
+            renderDrawer(true);
+          }
+          return;
+        }
+        if (t.id === 'stiTutorRunBtn') {
+          const stObj = STEPS[currentStep] || STEPS[0];
+          const res = stObj.runTutorAction ? stObj.runTutorAction() : null;
+          statusBanner = (res && res.msg) ? res.msg : 'Acción ejecutada.';
+          setTimeout(() => renderDrawer(true), 250);
+        }
       });
-    });
-    box.querySelector('#stiTallerPrev')?.addEventListener('click', () => {
-      if (currentStep > 0) { currentStep--; statusBanner = ''; renderDrawer(); }
-    });
-    box.querySelector('#stiTallerVerify')?.addEventListener('click', () => {
-      statusBanner = '';
-      renderDrawer();
-    });
-    box.querySelector('#stiTallerNext')?.addEventListener('click', () => {
-      if (currentStep < STEPS.length - 1) {
-        currentStep++;
-        statusBanner = '';
-        renderDrawer();
-      } else {
-        statusBanner = '¡Has recorrido todo el flujo del Taller Integral de Seguridad Territorial!';
-        renderDrawer();
-      }
-    });
-    box.querySelector('#stiTutorRunBtn')?.addEventListener('click', () => {
-      const res = cur.step.runTutorAction ? cur.step.runTutorAction() : null;
-      statusBanner = (res && res.msg) ? res.msg : 'Acción ejecutada.';
-      setTimeout(renderDrawer, 250);
-    });
+      box.addEventListener('change', e => {
+        if (e.target && e.target.id === 'stiTutorToggle') {
+          tutorMode = !!e.target.checked;
+          statusBanner = tutorMode ? 'Modo Tutor activado: puedes ver la explicación y ejecutar la ruta sugerida en cada paso.' : '';
+          renderDrawer(true);
+        }
+      });
+    }
   }
 
   function open() {
@@ -401,7 +435,7 @@
       box.style.cssText = 'position:fixed;right:18px;bottom:18px;width:min(410px,94vw);z-index:9990;background:#0b1426;border:1px solid #38bdf8;border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,0.68);overflow:hidden;font-family:system-ui,-apple-system,sans-serif;';
       document.body.appendChild(box);
     }
-    renderDrawer();
+    renderDrawer(true);
   }
 
   function close() {

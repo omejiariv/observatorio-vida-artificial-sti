@@ -1140,7 +1140,10 @@
         App.updateModeUI();
         App.render();
       } else if (App.activeMode === 'taller') {
+        App.simEngine = 'conway';
         loadChallenge(activeChallenge);
+        App.updateModeUI();
+        App.render();
       } else if (App.activeMode === 'sti') {
         App.simEngine = 'sti';
         App.running = false;

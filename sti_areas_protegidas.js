@@ -735,7 +735,7 @@
     box.style.cssText = 'margin-top:7px; padding:6px 7px; border:1px solid rgba(16,185,129,0.42); border-radius:6px; background:rgba(6,78,59,0.22); font-size:0.70rem;';
     box.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; color:#34d399; font-weight:700;">
-        <span>🛡️ Áreas Protegidas (SIDAP · v7.1)</span>
+        <span>🛡️ Áreas Protegidas (SIDAP · v7.2)</span>
         <label style="font-weight:400; color:#cbd5e1; cursor:pointer;">
           <input type="checkbox" id="stiShowAPChk" checked /> Ver
         </label>
