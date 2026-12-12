@@ -243,7 +243,7 @@
   let lastMaskKey = '';
 
   function buildLegalMask(cols, rows, activeBasin) {
-    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && (window.STISupabase.getActiveBasin() || window._stiCustomGeoContext));
     const cN = Math.max(1, Number(cols) || 200);
     const rN = Math.max(1, Number(rows) || 100);
     const bounds = extractBounds(ab);
@@ -293,7 +293,7 @@
   }
 
   function buildMaskForActiveBasin() {
-    const ab = window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin();
+    const ab = window.STISupabase && window.STISupabase.getActiveBasin && (window.STISupabase.getActiveBasin() || window._stiCustomGeoContext);
     return buildLegalMask(Number(ab && ab.cols) || 200, Number(ab && ab.rows) || 100, ab);
   }
 
@@ -513,7 +513,7 @@
   function renderLabels(ctx, ox, oy, mapW, mapH, activeBasin, opts) {
     const o = (typeof opts === 'object' && opts) ? opts : { forceShow: Boolean(opts) };
     if ((!showLayer && !o.forceShow) || !ctx || !(mapW > 0) || !(mapH > 0)) return;
-    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && (window.STISupabase.getActiveBasin() || window._stiCustomGeoContext));
     if (!ab || !basinFeatures.length) return;
     const bounds = extractBounds(ab);
     if (!bounds) return;
@@ -584,7 +584,7 @@
     const cleanMode = Boolean(opts.clean);
     const drawLabels = (opts.drawLabels !== false);
     if ((!showLayer && !forceShow) || !ctx || !(mapW > 0) || !(mapH > 0)) return 0;
-    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && (window.STISupabase.getActiveBasin() || window._stiCustomGeoContext));
     if (!ab || !rawCollection || !Array.isArray(rawCollection.features)) return 0;
     const cN = Number(ab.cols) || 200;
     const rN = Number(ab.rows) || 100;
@@ -662,7 +662,7 @@
   }
 
   function getFeatureBasinStats(activeBasin) {
-    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin());
+    const ab = activeBasin || (window.STISupabase && window.STISupabase.getActiveBasin && (window.STISupabase.getActiveBasin() || window._stiCustomGeoContext));
     const all = (rawCollection && Array.isArray(rawCollection.features)) ? rawCollection.features : [];
     if (!ab || !all.length) return { key: '', totalInsideCells: 0, cellHa: 0, byUid: {}, insideCount: 0 };
     const cN = Math.max(1, Number(ab.cols) || 200);
@@ -771,7 +771,7 @@
       st.textContent = 'Sin cargar AreasProtegidasSIDAP.json';
       return;
     }
-    const _abUi = window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin();
+    const _abUi = window.STISupabase && window.STISupabase.getActiveBasin && (window.STISupabase.getActiveBasin() || window._stiCustomGeoContext);
     const _bMask = legalMask ? getBasinMaskArray(_abUi, legalMask.length) : null;
     let protectedCells = 0, _basinTotal = 0;
     if (legalMask) {

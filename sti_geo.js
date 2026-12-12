@@ -411,7 +411,39 @@
       }
     }
 
-    return { grid, aqMask, riverRows, profileElev, bocatoma, bridge, embalse, school, wells, count: features.length };
+    // Extraer metadatos demograficos y area real si el GeoJSON los contiene (ej. barrios Medellin)
+    let sumPop = 0, sumAreaM2 = 0, sumAge0_14 = 0, sumAge15_29 = 0, sumAge30_59 = 0, sumAge60p = 0, hasAges = false;
+    let titleName = String(geojson.name || '');
+    for (const f of features) {
+      const p = f && f.properties ? f.properties : {};
+      const u = normText(p.uso || '');
+      if (u === 'territorio_colectivo' && (p.nombre || p.NOMBRE)) titleName = String(p.nombre || p.NOMBRE);
+      const pop = Number(p.pob_total != null ? p.pob_total : (p.Pob_Total != null ? p.Pob_Total : 0));
+      if (pop > 0) sumPop += pop;
+      const aM2 = Number(p.Shape_Area != null ? p.Shape_Area : (p.shape_area != null ? p.shape_area : 0));
+      if (aM2 > 0) sumAreaM2 += aM2;
+      const a0 = (Number(p.Edad_00_04) || 0) + (Number(p.Edad_05_09) || 0) + (Number(p.Edad_10_14) || 0);
+      const a1 = (Number(p.Edad_15_19) || 0) + (Number(p.Edad_20_24) || 0) + (Number(p.Edad_25_29) || 0);
+      const a2 = (Number(p.Edad_30_34) || 0) + (Number(p.Edad_35_39) || 0) + (Number(p.Edad_40_44) || 0) +
+                 (Number(p.Edad_45_49) || 0) + (Number(p.Edad_50_54) || 0) + (Number(p.Edad_55_59) || 0);
+      const a3 = (Number(p.Edad_60_64) || 0) + (Number(p.Edad_65_69) || 0) + (Number(p.Edad_70_74) || 0) +
+                 (Number(p.Edad_75_79) || 0) + (Number(p.Edad_80ym) || 0);
+      if ((a0 + a1 + a2 + a3) > 0) {
+        hasAges = true;
+        sumAge0_14 += a0; sumAge15_29 += a1; sumAge30_59 += a2; sumAge60p += a3;
+      }
+    }
+    const isWGS84 = (minX >= -90 && maxX <= -60 && minY >= -10 && maxY <= 20);
+    const meta = {
+      name: titleName,
+      bounds: [minX, minY, maxX, maxY],
+      isWGS84,
+      totalPop: Math.round(sumPop),
+      areaKm2: sumAreaM2 > 0 ? +(sumAreaM2 / 1e6).toFixed(2) : 0,
+      ageGroups: hasAges ? [Math.round(sumAge0_14), Math.round(sumAge15_29), Math.round(sumAge30_59), Math.round(sumAge60p)] : null
+    };
+
+    return { grid, aqMask, riverRows, profileElev, bocatoma, bridge, embalse, school, wells, count: features.length, meta };
   }
 
   // Plantilla GeoJSON lista para descargar y abrir/editar en QGIS o SIHCLI-POTER
