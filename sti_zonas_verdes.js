@@ -223,6 +223,10 @@
       activeKey = key;
       selectedOid = null;
       if (geomHint === undefined) activeGeomHint = null;
+      const box = document.getElementById('stiInspectBox');
+      if (box && box.querySelector('[data-zv-inspect="1"]')) {
+        box.innerHTML = 'Haz clic sobre una zona verde en el mapa para inspeccionar su ficha técnica.';
+      }
       lastPanelSig = '';
       updatePanelUI();
       if (window._stiActiveView === 'zonas_verdes') scheduleLegend();
@@ -620,7 +624,7 @@
     const pop = getActivePop();
     const m2HabTxt = pop > 0 ? ` · Territorio: <strong>${fmtNum(totM2 / pop, 2)} m²/hab*</strong>` : '';
     box.innerHTML =
-      `<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">` +
+      `<div data-zv-inspect="1" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">` +
       `<span style="display:inline-block; width:9px; height:9px; border-radius:2px; background:${st.hex}; border:1px solid ${st.stroke};"></span>` +
       `<strong>${escHTML(f.n)}</strong>` +
       `<span style="font-size:0.68rem; padding:1px 5px; border-radius:4px; background:rgba(${st.rgb},0.22); color:${st.stroke};">${escHTML(f.dj)}</span>` +
@@ -713,7 +717,7 @@
       `<span style="font-size:0.7rem; color:#cbd5e1; margin-left:6px; font-family:var(--mono);">` +
       `Total: <strong>${fmtInt(st.n)}</strong> · <strong>${fmtAreaSmart(st.areaM2)}</strong>${m2Hab}${dupNote}</span>` +
       (entry.meta.n_total > 0
-        ? ` <select id="zvYearSel" style="font-size:0.68rem; padding:1px 4px; width:auto; margin-left:4px;" title="Filtrar zonas verdes acumuladas hasta el año de corte">${optsYr}</select>${btnSum}`
+        ? ` <select id="zvYearSel" style="font-size:0.7rem; font-weight:600; padding:2px 6px; width:auto; margin-left:6px; background:#0f2922; color:#a7f3d0; border:1px solid rgba(52,211,153,0.75); border-radius:4px; cursor:pointer;" title="Filtrar zonas verdes acumuladas hasta el año de corte">${optsYr}</select>${btnSum}`
         : '') +
       `<span style="font-size:0.66rem; color:#94a3b8; width:100%; display:block; margin-top:2px;">` +
       `Cobertura: 8 mpios. AMVA (sin Caldas ni La Estrella). *m²/hab usa población activa del simulador. Clic en un polígono para inspeccionar.</span>`;
@@ -747,7 +751,7 @@
       return `<div style="margin-bottom:5px;">` +
         `<div style="display:flex; justify-content:space-between; font-size:0.73rem; color:#e2e8f0; margin-bottom:2px;">` +
         `<span>${escHTML(lbl)} <span style="color:#94a3b8;">(${fmtInt(r.n)})</span></span>` +
-        `<span style="font-family:var(--mono); color:#cbd5e1;">${fmtNum(aHa, 2)} ha</span>` +
+        `<span style="font-family:var(--mono); color:#cbd5e1;">${fmtAreaSmart(aM2)}</span>` +
         `</div>` +
         `<div style="height:6px; background:rgba(30,41,59,0.9); border-radius:3px; overflow:hidden;">` +
         `<div style="width:${pct}%; height:100%; background:${col};"></div>` +
@@ -778,7 +782,7 @@
       `<td style="padding:4px 6px; color:#cbd5e1;">${escHTML(p.municipio)}</td>` +
       `<td style="padding:4px 6px; color:#a7f3d0;">${escHTML(p.dens_jerar)}</td>` +
       `<td style="padding:4px 6px; font-family:var(--mono); color:#94a3b8;">${p.anio || '—'}</td>` +
-      `<td style="padding:4px 6px; text-align:right; font-family:var(--mono); color:#6ee7b7;">${fmtNum(p.area_ha, 2)} ha</td>` +
+      `<td style="padding:4px 6px; text-align:right; font-family:var(--mono); color:#6ee7b7;">${fmtAreaSmart(p.area_m2 != null ? p.area_m2 : (Number(p.area_ha) || 0) * 10000)}</td>` +
       `</tr>`
     ).join('');
 
@@ -873,12 +877,17 @@
       showBtn = (entry.meta.n_total > 0);
     }
 
-    const sig = `${cntTxt}|${metaTxt}|${metaCol}|${showBtn}`;
+    const yrSel = document.getElementById('zvPanelYearSel');
+    const sig = `${cntTxt}|${metaTxt}|${metaCol}|${showBtn}|${yearCutoff}`;
     if (sig === lastPanelSig) return;
     lastPanelSig = sig;
     if (cnt) cnt.textContent = cntTxt;
     if (metaEl) { metaEl.style.color = metaCol; metaEl.textContent = metaTxt; }
     if (btn) btn.style.display = showBtn ? 'inline-block' : 'none';
+    if (yrSel) {
+      yrSel.style.display = showBtn ? 'inline-block' : 'none';
+      yrSel.value = String(yearCutoff);
+    }
   }
 
   function mountPanelControl() {
@@ -911,7 +920,12 @@
         `</label>` +
         `<button type="button" class="btn sm" id="btnZvPanelSummary" style="margin-left:auto; font-size:0.65rem; padding:1px 6px; display:none;">Resumen</button>` +
         `</div>` +
-        `<div id="stiZvPanelMeta" style="font-size:0.66rem; color:#94a3b8; margin-top:2px; font-family:var(--mono);">Bajo demanda · 8 mpios. AMVA (PostGIS)</div>`;
+        `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:3px;">` +
+        `<div id="stiZvPanelMeta" style="font-size:0.66rem; color:#94a3b8; font-family:var(--mono);">Bajo demanda · 8 mpios. AMVA (PostGIS)</div>` +
+        `<select id="zvPanelYearSel" style="display:none; font-size:0.65rem; font-weight:600; padding:1px 4px; width:auto; background:#0f2922; color:#a7f3d0; border:1px solid rgba(52,211,153,0.65); border-radius:4px; cursor:pointer;" title="Filtrar zonas verdes acumuladas hasta el año de corte">` +
+        `<option value="0">Año: Todos</option>` +
+        YEAR_CUTS.map(y => `<option value="${y}">≤ ${y}</option>`).join('') +
+        `</select></div>`;
 
     if (compact) anchor.appendChild(row);
     else anchor.insertAdjacentElement('afterend', row);
@@ -929,6 +943,17 @@
     }
     const btn = row.querySelector('#btnZvPanelSummary');
     if (btn) btn.addEventListener('click', openSummaryModal);
+    const yrSel = row.querySelector('#zvPanelYearSel');
+    if (yrSel) {
+      yrSel.value = String(yearCutoff);
+      yrSel.addEventListener('change', () => {
+        yearCutoff = Number(yrSel.value) || 0;
+        lastPanelSig = '';
+        updatePanelUI();
+        scheduleLegend();
+        triggerRender();
+      });
+    }
 
     panelMounted = true;
     lastPanelSig = '';
