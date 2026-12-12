@@ -688,6 +688,7 @@
             <button class="chip-btn" data-stiview="vias">🛣️ Red Vial</button>
             <button class="chip-btn" data-stiview="conservacion" title="Vista exclusiva: Áreas Protegidas SIDAP, predios de intervención y red hídrica.">🛡️ Conservación + Hídrica</button>
             <button class="chip-btn" data-stiview="urbano" title="Vista exclusiva: cabeceras municipales, centros poblados y expansión urbana simulada (coral).">🏙️ Áreas Urbanas</button>
+            <button class="chip-btn" data-stiview="zonas_verdes" title="Vista exclusiva: Zonas verdes públicas AMVA (8 municipios · PostGIS), m²/hab e inspector por parque.">🌳 Zonas Verdes AMVA</button>
           </div>
 
           <div id="stiProfileBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:5px; padding:5px 7px; background:rgba(15,23,42,0.72); border:1px solid rgba(251,191,36,0.28); border-radius:6px; font-size:0.72rem;">
@@ -1013,7 +1014,7 @@
                     <option value="comuna_med">Comunas (16)</option>
                     <option value="correg_med">Corregimientos (5)</option>
                     <option value="barrio_med">Barrios (261)</option>
-                    <option value="vereda_med">Veredas (52)</option>
+                    <option value="vereda_med">Veredas (53)</option>
                   </optgroup>
                 </select>
               </div>
@@ -1422,30 +1423,31 @@
 
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
-<script src="core_engines.js?v=7.3.0"></script>
-<script src="sti_geo.js?v=7.3.0"></script>
-<script src="sti_infratech.js?v=7.3.0"></script>
-<script src="sti_supabase.js?v=7.3.0"></script>
-<script src="sti_rasters.js?v=7.3.0"></script>
-<script src="sti_profiles.js?v=7.3.0"></script>
-<script src="sti_basemap.js?v=7.3.0"></script>
-<script src="sti_engine.js?v=7.3.0"></script>
-<script src="sti_ux.js?v=7.3.0"></script>
-<script src="sti_rurh_epm.js?v=7.3.0"></script>
-<script src="sti_capas_ext.js?v=7.3.0"></script>
-<script src="sti_demografia.js?v=7.3.0"></script>
-<script src="sti_hidro_pecuaria.js?v=7.3.0"></script>
-<script src="sti_servicios.js?v=7.3.0"></script>
-<script src="sti_narrativa.js?v=7.3.0"></script>
-<script src="sti_helpers.js?v=7.3.0"></script>
-<script src="sti_areas_protegidas.js?v=7.3.0"></script>
-<script src="sti_directorio_conservacion.js?v=7.3.0"></script>
-<script src="sti_infra_saneamiento.js?v=7.3.0"></script>
-<script src="sti_escenarios.js?v=7.3.0"></script>
-<script src="sti_matriz_poter.js?v=7.3.0"></script>
-<script src="sti_embalses.js?v=7.3.0"></script>
-<script src="sti_vias_escuelas.js?v=7.3.0"></script>
-<script src="sti_enso_iwmi.js?v=7.3.0"></script>
+<script src="core_engines.js?v=7.3.1"></script>
+<script src="sti_geo.js?v=7.3.1"></script>
+<script src="sti_infratech.js?v=7.3.1"></script>
+<script src="sti_supabase.js?v=7.3.1"></script>
+<script src="sti_rasters.js?v=7.3.1"></script>
+<script src="sti_profiles.js?v=7.3.1"></script>
+<script src="sti_basemap.js?v=7.3.1"></script>
+<script src="sti_zonas_verdes.js?v=7.3.1"></script>
+<script src="sti_engine.js?v=7.3.1"></script>
+<script src="sti_ux.js?v=7.3.1"></script>
+<script src="sti_rurh_epm.js?v=7.3.1"></script>
+<script src="sti_capas_ext.js?v=7.3.1"></script>
+<script src="sti_demografia.js?v=7.3.1"></script>
+<script src="sti_hidro_pecuaria.js?v=7.3.1"></script>
+<script src="sti_servicios.js?v=7.3.1"></script>
+<script src="sti_narrativa.js?v=7.3.1"></script>
+<script src="sti_helpers.js?v=7.3.1"></script>
+<script src="sti_areas_protegidas.js?v=7.3.1"></script>
+<script src="sti_directorio_conservacion.js?v=7.3.1"></script>
+<script src="sti_infra_saneamiento.js?v=7.3.1"></script>
+<script src="sti_escenarios.js?v=7.3.1"></script>
+<script src="sti_matriz_poter.js?v=7.3.1"></script>
+<script src="sti_embalses.js?v=7.3.1"></script>
+<script src="sti_vias_escuelas.js?v=7.3.1"></script>
+<script src="sti_enso_iwmi.js?v=7.3.1"></script>
 
 <div id="zoomBackdrop" class="zoom-backdrop hidden"></div>
 <div id="zoomBar" class="zoom-bar hidden">
@@ -1571,6 +1573,6 @@
   setInterval(mountManualBtn, 2000);
 })();
 </script>
-<script src="sti_taller_sti.js?v=7.3.0"></script>
+<script src="sti_taller_sti.js?v=7.3.1"></script>
 </body>
 </html>

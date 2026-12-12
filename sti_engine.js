@@ -313,6 +313,12 @@
     const denom = activeCellCount > 0 ? activeCellCount : Math.max(1, SCOLS * SROWS);
     return (areaKm2 * 100) / denom;
   }
+  function fmtCellArea(h) {
+    const v = Number.isFinite(h) ? h : haPerCell();
+    if (v < 0.1) return `${Math.round(v * 10000).toLocaleString('es-CO')} m²`;
+    if (v < 1) return `${v.toFixed(2)} ha`;
+    return `${v.toFixed(1)} ha`;
+  }
   function cellSideKm() { return Math.sqrt(haPerCell()) * 0.1; }
   function flowScale() { return Math.pow(areaRatio(), 0.85); }
 
@@ -1245,7 +1251,7 @@
     setVal('stiCoalRecov', coalRecovPct);setTxt('stiCoalRecovVal', `${coalRecovPct}%`);
 
     setTxt('stiAreaVal', `${areaKm2.toLocaleString('es-CO')} km²`);
-    setTxt('stiScaleTag', `${areaKm2.toLocaleString('es-CO')} km² · ${SCOLS}×${SROWS} (${haPerCell().toFixed(1)} ha)`);
+    setTxt('stiScaleTag', `${areaKm2.toLocaleString('es-CO')} km² · ${SCOLS}×${SROWS} (${fmtCellArea()})`);
     document.querySelectorAll('#popScaleRow .scale-pill').forEach(b => b.classList.toggle('active', Number(b.dataset.pop) === initPop));
     document.querySelectorAll('#areaScaleRow .scale-pill').forEach(b => b.classList.toggle('active', Number(b.dataset.area) === areaKm2));
     syncAgeSlidersUI();
@@ -1357,7 +1363,7 @@
     const _bm = window.STIBasemap;
     const _bmTarget = (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null;
     if (_bm && _bm.setRenderCallback) _bm.setRenderCallback(() => App.render());
-    const _bmExclusive = (stiView === 'gee' || stiView === 'conservacion' || stiView === 'urbano');
+    const _bmExclusive = (stiView === 'gee' || stiView === 'conservacion' || stiView === 'urbano' || stiView === 'zonas_verdes');
     const _bmDrawn = (!_bmExclusive) && !!(_bm && _bm.draw && _bm.draw(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa }));
     const _bmAlpha = (_bm && _bm.getOverlayAlpha) ? _bm.getOverlayAlpha() : 1;
     if (_bmDrawn) {
@@ -1822,6 +1828,22 @@
       ctx.lineWidth = 1.3;
       ctx.stroke();
       ctx.restore();
+    }
+    const _zv = window.STIZonasVerdes;
+    if (_zv) {
+      if (_zv.setCallbacks) _zv.setCallbacks(() => App.render(), () => updateLegend());
+      const _zvGeom = (_abCur && customBasinPayload && customBasinPayload.feature && customBasinPayload.feature.geometry)
+        ? customBasinPayload.feature.geometry : undefined;
+      if (stiView === 'zonas_verdes' && _zv.renderView) {
+        _zv.renderView(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa, Basemap: _bm, alpha: _bmAlpha, geom: _zvGeom });
+      } else if (_zv.renderOverlay) {
+        _zv.renderOverlay(ctx, _bmTarget, ox, oy, mapW, mapH, {
+          Supa,
+          alpha: _bmDrawn ? _bmAlpha : 0.9,
+          geom: _zvGeom,
+          reserveBottom: (stiView === 'gee' || stiView === 'conservacion' || stiView === 'urbano') ? 28 : 0
+        });
+      }
     }
     if (_bm && _bm.drawTopOverlay) _bm.drawTopOverlay(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa });
     // Pozos subterraneos reales RURH (AMVA + CORPOURABA + CORANTIOQUIA) en vista Acuifero + Pozos
@@ -2375,6 +2397,9 @@
     if (stiView === 'escuelas' && isFirstClick && window.STIViasEscuelas && window.STIViasEscuelas.handleCanvasClick) {
       if (window.STIViasEscuelas.handleCanvasClick(px, py, (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null, ox, oy, mapW, mapH)) return;
     }
+    if (isFirstClick && window.STIZonasVerdes && window.STIZonasVerdes.handleCanvasClick) {
+      if (window.STIZonasVerdes.handleCanvasClick(px, py, (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null, ox, oy, mapW, mapH, stiView)) return;
+    }
     const c = Math.floor(((px - ox) / mapW) * SCOLS);
     const r = Math.floor(((py - oy) / mapH) * SROWS);
     if (r < 0 || r >= SROWS || c < 0 || c >= SCOLS) return;
@@ -2461,18 +2486,31 @@
   function updateLegend() {
     const hint = document.getElementById('canvasHint');
     if (hint) {
-      const bInfo = (Supa && Supa.getActiveBasin())
-        ? ` · Cuenca ${Supa.getActiveBasin().nombre} (${activeCellCount} celdas)`
+      const _abHint = Supa ? Supa.getActiveBasin() : null;
+      const _lvSing = {
+        depto: 'Departamento', region: 'Región', car: 'CAR', subregion: 'Subregión',
+        territorial: 'Territorial CAR', mpio: 'Municipio',
+        comuna_med: 'Comuna', correg_med: 'Corregimiento',
+        barrio_med: 'Barrio', vereda_med: 'Vereda'
+      };
+      const _abLbl = _abHint ? (_lvSing[String(_abHint.nivel || '').toLowerCase()] || 'Cuenca') : '';
+      const bInfo = _abHint
+        ? ` · ${_abLbl} ${_abHint.nombre} (${activeCellCount} celdas)`
         : '';
       const bioInfo = realBioMeta
         ? ` · Biofísica real (${realBioMeta.cobSourceLabel || 'Cob25m'} + DEM ${realBioMeta.minElevM}–${realBioMeta.maxElevM}m + PPAM ${realBioMeta.meanRainMm}mm/a)`
         : ' · 18 coberturas + capa vectorial PTAP/PTAR y movilidad urbana';
-      hint.textContent = `Mapa ${SCOLS}×${SROWS} (${haPerCell().toFixed(1)} ha/celda)${bInfo}${bioInfo}.`;
+      hint.textContent = `Mapa ${SCOLS}×${SROWS} (${fmtCellArea()}/celda)${bInfo}${bioInfo}.`;
     }
     const leg = document.getElementById('legendBox');
     if (leg) {
       if ((stiView === 'vias' || stiView === 'escuelas') && window.STIViasEscuelas && window.STIViasEscuelas.getLegendHTML) {
         leg.innerHTML = window.STIViasEscuelas.getLegendHTML(stiView);
+        return;
+      }
+      if (stiView === 'zonas_verdes' && window.STIZonasVerdes && window.STIZonasVerdes.getLegendHTML) {
+        leg.innerHTML = window.STIZonasVerdes.getLegendHTML((Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null);
+        if (window.STIZonasVerdes.bindLegendControls) window.STIZonasVerdes.bindLegendControls(leg);
         return;
       }
       if (stiView === 'gee' && Rasters && Rasters.renderGEELegendHTML) {
@@ -2576,6 +2614,12 @@
         document.querySelectorAll('#stiOverlayBar .chip-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         stiView = btn.dataset.stiview;
+        if (stiView === 'zonas_verdes' && window.STIZonasVerdes && window.STIZonasVerdes.ensureForTarget) {
+          const _abNow = Supa ? Supa.getActiveBasin() : null;
+          const _gNow = (_abNow && customBasinPayload && customBasinPayload.feature && customBasinPayload.feature.geometry)
+            ? customBasinPayload.feature.geometry : undefined;
+          window.STIZonasVerdes.ensureForTarget(_abNow || window._stiCustomGeoContext || null, _gNow);
+        }
         updateLegend();
         App.render();
       });
