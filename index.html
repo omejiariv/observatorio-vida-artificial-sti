@@ -709,6 +709,26 @@
             <button class="btn sm" id="btnProfCsv" disabled style="margin-left:auto;" title="Descargar muestras del perfil en CSV">Perfil CSV</button>
           </div>
 
+          <div id="stiBasemapBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:4px; padding:4px 7px; background:rgba(15,23,42,0.58); border:1px solid rgba(71,85,105,0.45); border-radius:6px; font-size:0.71rem; color:#cbd5e1;">
+            <span style="color:#93c5fd; font-weight:600;">Mapa base:</span>
+            <select id="stiBasemapSel" style="font-size:0.71rem; padding:2px 5px; width:auto;" title="Capa cartográfica de fondo (solo territorios WGS84)">
+              <option value="none" selected>Sin fondo</option>
+              <option value="osm">OSM Calles</option>
+              <option value="esri_sat">Satélite Esri</option>
+              <option value="esri_hyb">Satélite + nombres</option>
+            </select>
+            <label style="display:inline-flex; align-items:center; gap:4px;" title="Transparencia de la capa del Observatorio sobre el mapa base">
+              <span>Opacidad capa</span>
+              <input type="range" id="stiBasemapAlpha" min="0" max="100" step="5" value="70" style="width:78px;" disabled />
+              <span id="stiBasemapAlphaVal" style="min-width:28px; font-family:var(--mono); color:#e2e8f0;">70%</span>
+            </label>
+            <label class="slider-inline" title="Recortar el mapa base únicamente dentro del perímetro del territorio activo">
+              <input type="checkbox" id="stiBasemapClip" disabled />
+              <span>Solo territorio</span>
+            </label>
+            <span id="stiBasemapHint" style="margin-left:auto; font-size:0.68rem; color:#94a3b8; font-family:var(--mono);"></span>
+          </div>
+
           <span id="stiClockBadge" style="font-family:var(--mono); font-size:0.7rem; color:#38bdf8;">Año 0 · Mes: Ene</span>
         </div>
 
@@ -1386,29 +1406,30 @@
 
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
-<script src="core_engines.js?v=7.2.7"></script>
-<script src="sti_geo.js?v=7.2.7"></script>
-<script src="sti_infratech.js?v=7.2.7"></script>
-<script src="sti_supabase.js?v=7.2.7"></script>
-<script src="sti_rasters.js?v=7.2.7"></script>
-<script src="sti_profiles.js?v=7.2.7"></script>
-<script src="sti_engine.js?v=7.2.7"></script>
-<script src="sti_ux.js?v=7.2.7"></script>
-<script src="sti_rurh_epm.js?v=7.2.7"></script>
-<script src="sti_capas_ext.js?v=7.2.7"></script>
-<script src="sti_demografia.js?v=7.2.7"></script>
-<script src="sti_hidro_pecuaria.js?v=7.2.7"></script>
-<script src="sti_servicios.js?v=7.2.7"></script>
-<script src="sti_narrativa.js?v=7.2.7"></script>
-<script src="sti_helpers.js?v=7.2.7"></script>
-<script src="sti_areas_protegidas.js?v=7.2.7"></script>
-<script src="sti_directorio_conservacion.js?v=7.2.7"></script>
-<script src="sti_infra_saneamiento.js?v=7.2.7"></script>
-<script src="sti_escenarios.js?v=7.2.7"></script>
-<script src="sti_matriz_poter.js?v=7.2.7"></script>
-<script src="sti_embalses.js?v=7.2.7"></script>
-<script src="sti_vias_escuelas.js?v=7.2.7"></script>
-<script src="sti_enso_iwmi.js?v=7.2.7"></script>
+<script src="core_engines.js?v=7.2.8"></script>
+<script src="sti_geo.js?v=7.2.8"></script>
+<script src="sti_infratech.js?v=7.2.8"></script>
+<script src="sti_supabase.js?v=7.2.8"></script>
+<script src="sti_rasters.js?v=7.2.8"></script>
+<script src="sti_profiles.js?v=7.2.8"></script>
+<script src="sti_basemap.js?v=7.2.8"></script>
+<script src="sti_engine.js?v=7.2.8"></script>
+<script src="sti_ux.js?v=7.2.8"></script>
+<script src="sti_rurh_epm.js?v=7.2.8"></script>
+<script src="sti_capas_ext.js?v=7.2.8"></script>
+<script src="sti_demografia.js?v=7.2.8"></script>
+<script src="sti_hidro_pecuaria.js?v=7.2.8"></script>
+<script src="sti_servicios.js?v=7.2.8"></script>
+<script src="sti_narrativa.js?v=7.2.8"></script>
+<script src="sti_helpers.js?v=7.2.8"></script>
+<script src="sti_areas_protegidas.js?v=7.2.8"></script>
+<script src="sti_directorio_conservacion.js?v=7.2.8"></script>
+<script src="sti_infra_saneamiento.js?v=7.2.8"></script>
+<script src="sti_escenarios.js?v=7.2.8"></script>
+<script src="sti_matriz_poter.js?v=7.2.8"></script>
+<script src="sti_embalses.js?v=7.2.8"></script>
+<script src="sti_vias_escuelas.js?v=7.2.8"></script>
+<script src="sti_enso_iwmi.js?v=7.2.8"></script>
 
 <div id="zoomBackdrop" class="zoom-backdrop hidden"></div>
 <div id="zoomBar" class="zoom-bar hidden">
@@ -1534,6 +1555,6 @@
   setInterval(mountManualBtn, 2000);
 })();
 </script>
-<script src="sti_taller_sti.js?v=7.2.7"></script>
+<script src="sti_taller_sti.js?v=7.2.8"></script>
 </body>
 </html>

@@ -1327,6 +1327,16 @@
 
     ctx.fillStyle = '#050a14';
     ctx.fillRect(ox, oy, mapW, mapH);
+    const _bm = window.STIBasemap;
+    const _bmTarget = (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null;
+    if (_bm && _bm.setRenderCallback) _bm.setRenderCallback(() => App.render());
+    const _bmExclusive = (stiView === 'gee' || stiView === 'conservacion' || stiView === 'urbano');
+    const _bmDrawn = (!_bmExclusive) && !!(_bm && _bm.draw && _bm.draw(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa }));
+    const _bmAlpha = (_bm && _bm.getOverlayAlpha) ? _bm.getOverlayAlpha() : 1;
+    if (_bmDrawn) {
+      ctx.save();
+      ctx.globalAlpha = _bmAlpha;
+    }
 
     for (let r = 0; r < SROWS; r++) {
       for (let c = 0; c < SCOLS; c++) {
@@ -1467,6 +1477,7 @@
         }
       }
     }
+    if (_bmDrawn) ctx.restore();
 
     // Capa vectorial de infraestructura (PTAP, PTAR y movilidad) recortada a la cuenca
     if (showVectorLayer && stiView === 'base') {
@@ -1566,6 +1577,8 @@
         ctx.save();
         ctx.fillStyle = '#060d1a';
         ctx.fillRect(ox, oy, mapW, mapH);
+        const _bmGeeFb = !!(_bm && _bm.draw && _bm.draw(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa }));
+        if (_bmGeeFb) ctx.globalAlpha = _bmAlpha;
         for (let r = 0; r < SROWS; r++) {
           for (let c = 0; c < SCOLS; c++) {
             const v = stiGrid[r][c];
@@ -1574,6 +1587,7 @@
             ctx.fillRect(ox + c * cw, oy + r * ch, Math.ceil(cw), Math.ceil(ch));
           }
         }
+        ctx.globalAlpha = 1;
         ctx.fillStyle = 'rgba(6,13,26,0.82)';
         ctx.fillRect(ox + 8, oy + 8, 360, 22);
         ctx.fillStyle = '#7dd3fc';
@@ -1631,10 +1645,11 @@
       ctx.fillStyle = '#060d1a';
       ctx.fillRect(ox, oy, mapW, mapH);
       ctx.restore();
+      const _bmCons = !!(_bm && _bm.draw && _bm.draw(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa }));
       if (_abCur) {
         ctx.save();
         if (Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH)) {
-          ctx.fillStyle = '#0b1629';
+          ctx.fillStyle = _bmCons ? `rgba(11, 22, 41, ${(0.12 + 0.45 * _bmAlpha).toFixed(2)})` : '#0b1629';
           ctx.fillRect(ox, oy, mapW, mapH);
         }
         ctx.restore();
@@ -1703,10 +1718,11 @@
       ctx.fillStyle = '#060d1a';
       ctx.fillRect(ox, oy, mapW, mapH);
       ctx.restore();
+      const _bmUrb = !!(_bm && _bm.draw && _bm.draw(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa }));
       if (_abCur) {
         ctx.save();
         if (Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH)) {
-          ctx.fillStyle = '#0b1629';
+          ctx.fillStyle = _bmUrb ? `rgba(11, 22, 41, ${(0.10 + 0.42 * _bmAlpha).toFixed(2)})` : '#0b1629';
           ctx.fillRect(ox, oy, mapW, mapH);
         }
         ctx.restore();
@@ -1780,6 +1796,7 @@
       ctx.stroke();
       ctx.restore();
     }
+    if (_bm && _bm.drawTopOverlay) _bm.drawTopOverlay(ctx, _bmTarget, ox, oy, mapW, mapH, { Supa });
     // Pozos subterraneos reales RURH (AMVA + CORPOURABA + CORANTIOQUIA) en vista Acuifero + Pozos
     if (stiView === 'aquifer' && window.STICapasExt && window.STICapasExt.renderRealWells) {
       window.STICapasExt.renderRealWells(ctx, ox, oy, mapW, mapH);

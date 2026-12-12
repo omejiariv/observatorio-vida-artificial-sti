@@ -1004,6 +1004,8 @@
     ctx.save();
     ctx.fillStyle = '#050a14';
     ctx.fillRect(ox, oy, mapW, mapH);
+    const _bmMod = window.STIBasemap;
+    const _bmOn = !!(_bmMod && _bmMod.draw && _bmMod.draw(ctx, activeBasin, ox, oy, mapW, mapH, { Supa }));
 
     if (!cobNative || !cobNative.canvas || !activeBasin || !activeBasin.viewport) {
       // Franja discreta inferior (no tapa etiquetas de cabeceras ni red de drenaje)
@@ -1047,6 +1049,7 @@
       }
       if (traced > 0) ctx.clip('evenodd');
     }
+    if (_bmOn && _bmMod.getOverlayAlpha) ctx.globalAlpha = _bmMod.getOverlayAlpha();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(cobNative.canvas, sx, sy, sw, sh);
     ctx.restore();
