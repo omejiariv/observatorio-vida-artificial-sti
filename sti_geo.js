@@ -313,6 +313,26 @@
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
+    const rawBounds = [minX, minY, maxX, maxY];
+    const isWGS84 = (minX >= -90 && maxX <= -60 && minY >= -10 && maxY <= 20);
+    if (isWGS84) {
+      const midLat = (minY + maxY) * 0.5;
+      const cosLat = Math.max(0.2, Math.cos((midLat * Math.PI) / 180));
+      const padX = Math.max(1e-5, (maxX - minX) * 0.06);
+      const padY = Math.max(1e-5, (maxY - minY) * 0.06);
+      let dx = (maxX - minX) + 2 * padX;
+      let dy = (maxY - minY) + 2 * padY;
+      const midX = (minX + maxX) * 0.5;
+      const midY = (minY + maxY) * 0.5;
+      const targetRatio = 780 / 420;
+      const curRatio = (dx * cosLat) / dy;
+      if (curRatio < targetRatio) dx = (dy * targetRatio) / cosLat;
+      else dy = (dx * cosLat) / targetRatio;
+      minX = midX - dx * 0.5;
+      maxX = midX + dx * 0.5;
+      minY = midY - dy * 0.5;
+      maxY = midY + dy * 0.5;
+    }
     const spanX = Math.max(1e-6, maxX - minX);
     const spanY = Math.max(1e-6, maxY - minY);
     const tol = Math.max(spanX / cols, spanY / rows) * 0.72;
@@ -337,6 +357,17 @@
     const getTag = props => normText(
       (props && (props.uso || props.cobertura || props.tipo || props.clase || props.layer || props.name)) || ''
     );
+
+    // [v7.2.7] Mascara -2 fuera del territorio cuando el GeoJSON contiene poligonos
+    if (polyFeats.length > 0) {
+      for (let r = 0; r < rows; r++) grid[r].fill(-2);
+      polyFeats.sort((a, b) => {
+        const ta = getTag(a.properties), tb = getTag(b.properties);
+        const ba = (ta === 'territorio_colectivo' || ta === 'terr_colect' || ta === 'colectivo') ? 0 : 1;
+        const bb = (tb === 'territorio_colectivo' || tb === 'terr_colect' || tb === 'colectivo') ? 0 : 1;
+        return ba - bb;
+      });
+    }
 
     // 1. Polígonos
     for (const f of polyFeats) {
@@ -433,17 +464,85 @@
         sumAge0_14 += a0; sumAge15_29 += a1; sumAge30_59 += a2; sumAge60p += a3;
       }
     }
-    const isWGS84 = (minX >= -90 && maxX <= -60 && minY >= -10 && maxY <= 20);
+    let activeCellCount = 0, uR = 0, uC = 0, uN = 0, aR = 0, aC = 0;
+    const insideMask = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] !== -2) {
+          insideMask[r * cols + c] = 1;
+          activeCellCount++;
+          aR += r; aC += c;
+          if (grid[r][c] === 7) { uR += r; uC += c; uN++; }
+        }
+      }
+    }
+    if (activeCellCount === 0) {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          grid[r][c] = 1;
+          insideMask[r * cols + c] = 1;
+          activeCellCount++;
+          aR += r; aC += c;
+        }
+      }
+    }
+    const hasExplicitSchool = ptFeats.some(f => {
+      const t = getTag(f.properties);
+      return t.includes('escuela') || t.includes('central');
+    });
+    if (!hasExplicitSchool) {
+      school = uN > 0
+        ? { r: Math.round(uR / uN), c: Math.round(uC / uN) }
+        : { r: Math.round(aR / activeCellCount), c: Math.round(aC / activeCellCount) };
+    }
+
+    const envFeats = polyFeats.filter(f => {
+      const t = getTag(f.properties);
+      return t === 'territorio_colectivo' || t === 'terr_colect' || t === 'colectivo';
+    });
+    const maskSrcFeats = envFeats.length ? envFeats : polyFeats.filter(f => !getTag(f.properties).includes('acuifer'));
+    const contourPolys = [];
+    for (const f of maskSrcFeats) {
+      if (f.geometry.type === 'Polygon') contourPolys.push(f.geometry.coordinates);
+      else if (f.geometry.type === 'MultiPolygon') {
+        for (const p of f.geometry.coordinates) contourPolys.push(p);
+      }
+    }
+
+    function ringAreaKm2(ring) {
+      if (!ring || ring.length < 3) return 0;
+      let latSum = 0;
+      for (let i = 0; i < ring.length; i++) latSum += ring[i][1];
+      const cosL = Math.max(0.2, Math.cos(((latSum / ring.length) * Math.PI) / 180));
+      const kx = 111.32 * cosL, ky = 110.574;
+      let acc = 0;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        acc += (ring[j][0] * kx) * (ring[i][1] * ky) - (ring[i][0] * kx) * (ring[j][1] * ky);
+      }
+      return Math.abs(acc) * 0.5;
+    }
+    let geoAreaKm2 = 0;
+    if (sumAreaM2 <= 0 && isWGS84 && contourPolys.length) {
+      for (const poly of contourPolys) {
+        if (!poly || !poly.length) continue;
+        let pa = ringAreaKm2(poly[0]);
+        for (let h = 1; h < poly.length; h++) pa -= ringAreaKm2(poly[h]);
+        if (pa > 0) geoAreaKm2 += pa;
+      }
+    }
+
     const meta = {
       name: titleName,
       bounds: [minX, minY, maxX, maxY],
+      rawBounds,
+      viewport: { vxMin: minX, vyMin: minY, vxMax: maxX, vyMax: maxY, spanX, spanY },
       isWGS84,
       totalPop: Math.round(sumPop),
-      areaKm2: sumAreaM2 > 0 ? +(sumAreaM2 / 1e6).toFixed(2) : 0,
+      areaKm2: sumAreaM2 > 0 ? +(sumAreaM2 / 1e6).toFixed(1) : (geoAreaKm2 > 0 ? +geoAreaKm2.toFixed(1) : 0),
       ageGroups: hasAges ? [Math.round(sumAge0_14), Math.round(sumAge15_29), Math.round(sumAge30_59), Math.round(sumAge60p)] : null
     };
 
-    return { grid, aqMask, riverRows, profileElev, bocatoma, bridge, embalse, school, wells, count: features.length, meta };
+    return { grid, aqMask, riverRows, profileElev, bocatoma, bridge, embalse, school, wells, count: features.length, activeCellCount, insideMask, contourPolys, meta };
   }
 
   // Plantilla GeoJSON lista para descargar y abrir/editar en QGIS o SIHCLI-POTER

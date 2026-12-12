@@ -113,7 +113,7 @@
   let profileCanvasBound = false;
 
   function getProfileState() {
-    const ab = Supa ? Supa.getActiveBasin() : null;
+    const ab = (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null;
     return {
       cols: SCOLS,
       rows: SROWS,
@@ -1553,7 +1553,7 @@
     if (stiView === 'gee') {
       if (realCobNative && Rasters && Rasters.renderPureGEE) {
         Rasters.renderPureGEE(
-          ctx, realCobNative, Supa ? Supa.getActiveBasin() : null, Supa,
+          ctx, realCobNative, (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null, Supa,
           ox, oy, mapW, mapH, realBioMeta ? realBioMeta.geeBreakdown : []
         );
       } else {
@@ -1752,6 +1752,33 @@
       if (Supa.renderOverlayLayers) Supa.renderOverlayLayers(ctx, ox, oy, mapW, mapH);
       if (window.STIAreasProtegidas && window.STIAreasProtegidas.renderOverlay) window.STIAreasProtegidas.renderOverlay(ctx, ox, oy, mapW, mapH);
       Supa.renderContour(ctx, ox, oy, mapW, mapH);
+    }
+    // [v7.2.7] Contorno vectorial del GeoJSON local activo
+    if (!(Supa && Supa.getActiveBasin()) && window._stiCustomGeoContext && Array.isArray(window._stiCustomGeoContext.polys) && window._stiCustomGeoContext.viewport) {
+      const _gc = window._stiCustomGeoContext;
+      const _vp = _gc.viewport;
+      const _toX = lon => ox + ((lon - _vp.vxMin) / _vp.spanX) * mapW;
+      const _toY = lat => oy + ((_vp.vyMax - lat) / _vp.spanY) * mapH;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, mapW, mapH);
+      ctx.clip();
+      ctx.beginPath();
+      for (const rings of _gc.polys) {
+        if (!Array.isArray(rings)) continue;
+        for (const ring of rings) {
+          if (!ring || ring.length < 3) continue;
+          for (let i = 0; i < ring.length; i++) {
+            const gx = _toX(ring[i][0]), gy = _toY(ring[i][1]);
+            if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+          }
+          ctx.closePath();
+        }
+      }
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
     }
     // Pozos subterraneos reales RURH (AMVA + CORPOURABA + CORANTIOQUIA) en vista Acuifero + Pozos
     if (stiView === 'aquifer' && window.STICapasExt && window.STICapasExt.renderRealWells) {
@@ -2302,7 +2329,7 @@
   function handlePointer(px, py, isFirstClick) {
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
     if (stiView === 'escuelas' && isFirstClick && window.STIViasEscuelas && window.STIViasEscuelas.handleCanvasClick) {
-      if (window.STIViasEscuelas.handleCanvasClick(px, py, Supa ? Supa.getActiveBasin() : null, ox, oy, mapW, mapH)) return;
+      if (window.STIViasEscuelas.handleCanvasClick(px, py, (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null, ox, oy, mapW, mapH)) return;
     }
     const c = Math.floor(((px - ox) / mapW) * SCOLS);
     const r = Math.floor(((py - oy) / mapH) * SROWS);
@@ -2536,38 +2563,30 @@
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = ev => {
+      reader.onload = async ev => {
+        const reqId = (window._stiCustomGeoReqSeq = (window._stiCustomGeoReqSeq || 0) + 1);
+        const setGeoSt = (msg, color) => {
+          ['stiSupaStatus', 'stiRealBasinStatus'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.textContent = msg; if (color) el.style.color = color; }
+          });
+        };
         try {
           const parsed = JSON.parse(ev.target.result);
           clearRealBasin();
           const tpl = Geo.rasterizeGeoJSON(parsed, SCOLS, SROWS);
           customGeoJSON = parsed;
           const gMeta = tpl.meta || {};
-          window._stiCustomGeoContext = gMeta.isWGS84 ? {
-            nombre: gMeta.name || file.name.replace(/\.geojson$/i, ''),
-            codigo: 'GEOJSON',
-            nivel: 'LOCAL',
-            bounds: gMeta.bounds,
-            viewport: {
-              vxMin: gMeta.bounds[0], vyMin: gMeta.bounds[1],
-              vxMax: gMeta.bounds[2], vyMax: gMeta.bounds[3],
-              spanX: Math.max(1e-6, gMeta.bounds[2] - gMeta.bounds[0]),
-              spanY: Math.max(1e-6, gMeta.bounds[3] - gMeta.bounds[1])
-            },
-            area_km2: gMeta.areaKm2 || areaKm2,
-            cols: SCOLS, rows: SROWS
-          } : null;
-
-          // Limpiar resumen residual de cuenca IDEAM en el panel derecho
-          const rbStat = document.getElementById('stiRealBasinStatus');
-          if (rbStat) rbStat.textContent = `GeoJSON local activo: ${gMeta.name || file.name} (${tpl.count} entidades)`;
-          ['stiCntDrenaje','stiCntBocatomas','stiCntCabeceras','stiCntCentros'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = '0';
-          });
+          const gVp = gMeta.viewport || {
+            vxMin: gMeta.bounds[0], vyMin: gMeta.bounds[1],
+            vxMax: gMeta.bounds[2], vyMax: gMeta.bounds[3],
+            spanX: Math.max(1e-6, gMeta.bounds[2] - gMeta.bounds[0]),
+            spanY: Math.max(1e-6, gMeta.bounds[3] - gMeta.bounds[1])
+          };
 
           if (gMeta.areaKm2 > 0) {
             areaKm2 = gMeta.areaKm2;
+            aqAreaKm2 = Math.max(0.5, Math.min(150, +(3.0 * areaRatio()).toFixed(1)));
             const aInp = document.getElementById('stiAreaKm2');
             if (aInp) aInp.value = String(areaKm2);
           }
@@ -2580,6 +2599,27 @@
             if (pmInp) pmInp.value = String(pMax);
           }
 
+          const geoCtx = gMeta.isWGS84 ? {
+            nombre: gMeta.name || file.name.replace(/\.geojson$/i, ''),
+            codigo: 'GEOJSON',
+            nivel: 'LOCAL',
+            bounds: [gVp.vxMin, gVp.vyMin, gVp.vxMax, gVp.vyMax],
+            rawBounds: gMeta.rawBounds || gMeta.bounds,
+            viewport: gVp,
+            polys: tpl.contourPolys || [],
+            insideMask: tpl.insideMask || null,
+            area_km2: gMeta.areaKm2 > 0 ? gMeta.areaKm2 : areaKm2,
+            cols: SCOLS, rows: SROWS
+          } : null;
+          window._stiCustomGeoContext = geoCtx;
+
+          setGeoSt(`GeoJSON local activo: ${gMeta.name || file.name} (${tpl.count} entidades · ${areaKm2} km²)`, '#38bdf8');
+          ['stiCntDrenaje', 'stiCntBocatomas', 'stiCntCabeceras', 'stiCntCentros'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = '0';
+          });
+
+          activeCellCount = tpl.activeCellCount || 0;
           stiGrid = tpl.grid; aqMask = tpl.aqMask;
           ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, tpl.riverRows || riverRows, SCOLS, SROWS);
           riverRows = tpl.riverRows; profileElev = tpl.profileElev;
@@ -2587,21 +2627,73 @@
           school = tpl.school; wells = tpl.wells || [];
           resetSim({ keepMap: true });
 
-          // Sincronizar piramide etaria si el GeoJSON traia grupos Edad_*
           if (gMeta.ageGroups && typeof ageCohorts !== 'undefined' && Array.isArray(ageCohorts)) {
             const totA = gMeta.ageGroups.reduce((a, b) => a + b, 0);
             if (totA > 0) {
-              const shares = gMeta.ageGroups.map(v => v / totA);
-              const popNow = initPop;
               for (let k = 0; k < Math.min(4, ageCohorts.length); k++) {
-                ageCohorts[k] = Math.round(popNow * shares[k]);
+                ageCohorts[k] = Math.round(initPop * (gMeta.ageGroups[k] / totA));
               }
             }
           }
-          if (window.STIAreasProtegidas && window.STIAreasProtegidas.refresh) window.STIAreasProtegidas.refresh();
+          if (window.STIAreasProtegidas) {
+            if (window.STIAreasProtegidas.buildMaskForActiveBasin) window.STIAreasProtegidas.buildMaskForActiveBasin();
+            if (window.STIAreasProtegidas.refresh) window.STIAreasProtegidas.refresh();
+          }
           App.render();
-          addLog(`GeoJSON "${file.name}" rasterizado (${tpl.count} entidades -> ${SCOLS}×${SROWS}${gMeta.totalPop > 0 ? ', ' + gMeta.totalPop.toLocaleString('es-CO') + ' hab' : ''}).`, 'info');
+          addLog(`GeoJSON "${file.name}" rasterizado (${tpl.count} entidades -> ${SCOLS}×${SROWS}, ${areaKm2} km²${gMeta.totalPop > 0 ? ', ' + gMeta.totalPop.toLocaleString('es-CO') + ' hab' : ''}).`, 'info');
+
+          // [v7.2.7] Acoplar rasters reales (PPAM + DEM 25m + Coberturas HD) preservando Mapa Base e initPop del GeoJSON
+          const chkRast = document.getElementById('stiSupaRealRasters');
+          const wantRasters = chkRast ? !!chkRast.checked : true;
+          if (geoCtx && wantRasters && Rasters && Rasters.enrichBasinTemplate) {
+            try {
+              const cobSource = document.getElementById('stiSupaCobSrc')?.value || 'cob25';
+              const tplClone = {
+                ...tpl,
+                grid: stiGrid.map(row => row.slice()),
+                aqMask: aqMask.map(row => row.slice()),
+                activeCellCount: tpl.activeCellCount || activeCellCount || (SCOLS * SROWS)
+              };
+              setGeoSt('GeoJSON · Conectando rasters reales (PPAM + DEM 25m + Coberturas HD)...', '#38bdf8');
+              const enriched = await Rasters.enrichBasinTemplate(tplClone, geoCtx, SCOLS, SROWS, {
+                emptyInside: false,
+                embalse: embalse.active,
+                cobSource,
+                onProgress: msg => {
+                  if (reqId === window._stiCustomGeoReqSeq) setGeoSt(`GeoJSON · ${msg}`, '#38bdf8');
+                }
+              });
+              if (reqId !== window._stiCustomGeoReqSeq || window._stiCustomGeoContext !== geoCtx) return;
+
+              realElevGrid = enriched.elevGrid || null;
+              realRainGrid = enriched.rainGrid || null;
+              realBioMeta  = enriched.realBio || null;
+              realCobNative = enriched.cobNative || null;
+              if (enriched.realBio && Number.isFinite(enriched.realBio.meanRainMm)) {
+                baseAnnualRainMm = enriched.realBio.meanRainMm;
+              }
+              if (enriched.aqMask) aqMask = enriched.aqMask;
+              ensureRealBasinAquiferMask(stiGrid, aqMask, realElevGrid, enriched.riverRows || riverRows, SCOLS, SROWS);
+              if (enriched.riverRows) riverRows = enriched.riverRows;
+              if (enriched.profileElev) profileElev = enriched.profileElev;
+
+              updateLegend();
+              if (typeof updateUI === 'function') updateUI();
+              App.render();
+              const rm = enriched.realBio || {};
+              const zTxt = (rm.minElevM != null && rm.maxElevM != null) ? `${Math.round(rm.minElevM)}–${Math.round(rm.maxElevM)} m` : 'DEM OK';
+              const pTxt = rm.meanRainMm ? `PPAM ${Math.round(rm.meanRainMm)} mm/a` : 'PPAM OK';
+              setGeoSt(`GeoJSON local (Real): ${geoCtx.nombre} · ${geoCtx.area_km2} km² · ${zTxt} · ${pTxt}`, '#34d399');
+              addLog(`Rasters reales acoplados a "${file.name}" (${zTxt}, ${pTxt}).`, 'info');
+            } catch (rErr) {
+              if (reqId !== window._stiCustomGeoReqSeq) return;
+              console.warn('[GeoJSON Rasters v7.2.7]', rErr);
+              setGeoSt(`GeoJSON local: ${geoCtx.nombre} (${areaKm2} km² · sin rasters reales: ${rErr.message})`, '#fbbf24');
+              addLog(`No se pudieron cargar rasters reales para el GeoJSON: ${rErr.message}`, 'warn');
+            }
+          }
         } catch (err) {
+          console.error('[GeoJSON v7.2.7]', err);
           addLog(`Error cargando GeoJSON: ${err.message}`, 'crit');
         }
       };
@@ -2820,6 +2912,8 @@
           customBasinPayload = payload;
           customBasinEmpty = wantEmpty;
           customGeoJSON = null;
+          window._stiCustomGeoContext = null;
+          window._stiCustomGeoReqSeq = (window._stiCustomGeoReqSeq || 0) + 1;
           currentTemplateKey = 'supabase_cuenca';
           clearRealBioData();
 

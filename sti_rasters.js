@@ -1027,7 +1027,26 @@
     const sw = ((wLonMax - wLonMin) / vp.spanX) * mapW;
     const sh = ((wLatMax - wLatMin) / vp.spanY) * mapH;
 
-    if (Supa && Supa.clipToBasin) Supa.clipToBasin(ctx, ox, oy, mapW, mapH);
+    const clippedBySupa = !!(Supa && Supa.clipToBasin && Supa.clipToBasin(ctx, ox, oy, mapW, mapH));
+    if (!clippedBySupa && activeBasin && Array.isArray(activeBasin.polys) && activeBasin.polys.length) {
+      const toX = lon => ox + ((lon - vp.vxMin) / vp.spanX) * mapW;
+      const toY = lat => oy + ((vp.vyMax - lat) / vp.spanY) * mapH;
+      ctx.beginPath();
+      let traced = 0;
+      for (const rings of activeBasin.polys) {
+        if (!Array.isArray(rings)) continue;
+        for (const ring of rings) {
+          if (!ring || ring.length < 3) continue;
+          for (let i = 0; i < ring.length; i++) {
+            const x = toX(ring[i][0]), y = toY(ring[i][1]);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          traced++;
+        }
+      }
+      if (traced > 0) ctx.clip('evenodd');
+    }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(cobNative.canvas, sx, sy, sw, sh);
     ctx.restore();

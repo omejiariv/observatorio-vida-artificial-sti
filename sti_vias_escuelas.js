@@ -699,7 +699,7 @@
     if (tab) modalTab = tab;
     if (!escLoaded && !escLoading) ensureEscuelasLoaded();
     if (!viasLoaded && !viasLoading) ensureViasLoaded();
-    const abNow = (window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : null;
+    const abNow = ((window.STISupabase && window.STISupabase.getActiveBasin) ? window.STISupabase.getActiveBasin() : null) || window._stiCustomGeoContext || null;
     if (abNow) {
       if (viasLoaded) filterViasForBasin(abNow, lastGrid, lastCols, lastRows);
       if (escLoaded) filterEscuelasForBasin(abNow, lastGrid, lastCols, lastRows);
