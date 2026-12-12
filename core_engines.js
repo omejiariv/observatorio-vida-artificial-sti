@@ -1128,6 +1128,27 @@
     }
   };
 
+  App.setConwaySub = function (sub) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'conway'));
+    if (sub === 'taller') {
+      App.activeMode = 'taller';
+      loadChallenge(activeChallenge);
+    } else {
+      App.activeMode = 'conway';
+      App.simEngine = 'conway';
+      App.updateModeUI();
+      App.render();
+    }
+  };
+
+  document.addEventListener('click', e => {
+    const sb = e.target && e.target.closest && e.target.closest('[data-conway-sub]');
+    if (!sb) return;
+    e.preventDefault();
+    e.stopPropagation();
+    App.setConwaySub(sb.dataset.conwaySub);
+  }, true);
+
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
