@@ -1081,11 +1081,13 @@
     document.getElementById('scienceTipCard').classList.toggle('hidden', isSTI);
 
     const isConwayGroup = (App.activeMode === 'conway' || App.activeMode === 'taller');
-    document.getElementById('panelConway').classList.toggle('hidden', !isConwayGroup);
+    const pConway = document.getElementById('panelConway');
     const simBodyEl = document.getElementById('conwaySimBody');
-    if (simBodyEl) simBodyEl.classList.toggle('hidden', App.activeMode !== 'conway');
+    const pTaller = document.getElementById('panelTaller');
+    if (pConway) { pConway.classList.toggle('hidden', !isConwayGroup); pConway.style.display = isConwayGroup ? '' : 'none'; }
+    if (simBodyEl) { simBodyEl.classList.toggle('hidden', App.activeMode !== 'conway'); simBodyEl.style.display = (App.activeMode === 'conway') ? '' : 'none'; }
     document.getElementById('panelCuenca').classList.toggle('hidden', App.activeMode !== 'cuenca');
-    document.getElementById('panelTaller').classList.toggle('hidden', App.activeMode !== 'taller');
+    if (pTaller) { pTaller.classList.toggle('hidden', App.activeMode !== 'taller'); pTaller.style.display = (App.activeMode === 'taller') ? 'block' : 'none'; }
     document.querySelectorAll('[data-conway-sub]').forEach(sb => {
       sb.classList.toggle('active', sb.dataset.conwaySub === (App.activeMode === 'taller' ? 'taller' : 'sim'));
     });
