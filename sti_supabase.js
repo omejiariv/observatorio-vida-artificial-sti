@@ -49,22 +49,44 @@
     return res.json();
   }
 
+  const BASIN_LEVELS = new Set(['ah', 'zh', 'szh', 'nss1', 'nss2', 'nss3']);
+  function isBasinLevel(nivel) {
+    return BASIN_LEVELS.has(String(nivel || '').trim().toLowerCase());
+  }
+
   async function fetchCatalog(nivel, force = false) {
-    const lv = String(nivel || 'nss1').toLowerCase();
+    const lv = String(nivel || 'nss1').trim().toLowerCase();
     if (!force && catalogCache[lv]) return catalogCache[lv];
-    const rows = await callRPC('obs_catalogo_cuencas', { p_nivel: lv });
+    let rows;
+    try {
+      rows = await callRPC('obs_catalogo_territorio', { p_nivel: lv });
+    } catch (err) {
+      if (isBasinLevel(lv) && /404|PGRST202|Could not find/i.test(String(err.message || ''))) {
+        rows = await callRPC('obs_catalogo_cuencas', { p_nivel: lv });
+      } else {
+        throw err;
+      }
+    }
     catalogCache[lv] = Array.isArray(rows) ? rows : [];
     return catalogCache[lv];
   }
 
   async function fetchBasin(nivel, codigo) {
-    const data = await callRPC('obs_cuenca_geojson', {
-      p_nivel: String(nivel || 'nss1').toLowerCase(),
-      p_codigo: String(codigo || '')
-    });
+    const lv = String(nivel || 'nss1').trim().toLowerCase();
+    const cod = String(codigo || '').trim();
+    let data;
+    try {
+      data = await callRPC('obs_territorio_geojson', { p_nivel: lv, p_codigo: cod });
+    } catch (err) {
+      if (isBasinLevel(lv) && /404|PGRST202|Could not find/i.test(String(err.message || ''))) {
+        data = await callRPC('obs_cuenca_geojson', { p_nivel: lv, p_codigo: cod });
+      } else {
+        throw err;
+      }
+    }
     const payload = Array.isArray(data) ? data[0] : data;
     if (!payload || !payload.feature || !payload.feature.geometry) {
-      throw new Error('No se encontró geometría válida para esa cuenca.');
+      throw new Error('No se encontró geometría válida para esa unidad territorial.');
     }
     return payload;
   }
@@ -588,6 +610,7 @@
     SUPABASE_URL,
     getApiKey,
     setApiKey,
+    isBasinLevel,
     fetchCatalog,
     fetchBasin,
     fetchBasinLayers,

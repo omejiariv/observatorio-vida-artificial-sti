@@ -2906,30 +2906,54 @@
       const btnLd  = document.getElementById('btnSupaLoad');
       let currentCatalog = [];
 
+      const LEVEL_LABELS = {
+        depto: 'departamento',
+        region: 'regiones',
+        car: 'CARs',
+        subregion: 'subregiones',
+        territorial: 'territoriales CAR',
+        mpio: 'municipios',
+        comuna_med: 'comunas (Medellín)',
+        correg_med: 'corregimientos (Medellín)',
+        barrio_med: 'barrios (Medellín)',
+        vereda_med: 'veredas (Medellín)'
+      };
+      const SHOW_PARENT_LV = new Set(['mpio', 'territorial', 'barrio_med', 'vereda_med']);
+      const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const escAttr = s => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
       const renderBasinOptions = () => {
         if (!selBas) return;
-        const q = (inpFlt ? inpFlt.value : '').trim().toLowerCase();
+        const lv = selLv ? selLv.value : 'nss1';
+        const showParent = SHOW_PARENT_LV.has(lv);
+        const q = normTxt((inpFlt ? inpFlt.value : '').trim());
         const filtered = q
-          ? currentCatalog.filter(b => `${b.codigo} ${b.nombre} ${b.padre}`.toLowerCase().includes(q))
+          ? currentCatalog.filter(b => normTxt(`${b.codigo} ${b.nombre} ${b.padre}`).includes(q))
           : currentCatalog;
         if (lblCnt) lblCnt.textContent = `${filtered.length} / ${currentCatalog.length}`;
         selBas.innerHTML = filtered.length
-          ? filtered.slice(0, 400).map(b =>
-              `<option value="${b.codigo}">${b.nombre} [${b.codigo}] · ${Number(b.area_km2).toLocaleString('es-CO')} km²</option>`
-            ).join('')
+          ? filtered.slice(0, 400).map(b => {
+              const a = Number(b.area_km2);
+              const aTxt = Number.isFinite(a)
+                ? a.toLocaleString('es-CO', { maximumFractionDigits: a < 10 ? 2 : 1 })
+                : '?';
+              const padTxt = (showParent && b.padre) ? ` (${b.padre})` : '';
+              return `<option value="${escAttr(b.codigo)}">${b.nombre}${padTxt} [${b.codigo}] · ${aTxt} km²</option>`;
+            }).join('')
           : '<option value="">Sin coincidencias para ese filtro</option>';
       };
 
       const loadCatalogUI = async (force = false) => {
         if (!selLv || !lblSt) return;
         const lv = selLv.value;
+        const lvLbl = LEVEL_LABELS[lv] || `cuencas ${lv.toUpperCase()}`;
         lblSt.style.color = '#38bdf8';
-        lblSt.textContent = `Consultando catálogo ${lv.toUpperCase()} en Supabase...`;
+        lblSt.textContent = `Consultando ${lvLbl} en Supabase...`;
         try {
           currentCatalog = await Supa.fetchCatalog(lv, force);
           renderBasinOptions();
           lblSt.style.color = '#34d399';
-          lblSt.textContent = `Conectado · ${currentCatalog.length} cuencas ${lv.toUpperCase()} listas.`;
+          lblSt.textContent = `Conectado · ${currentCatalog.length} ${lvLbl} disponibles.`;
         } catch (err) {
           lblSt.style.color = '#fca5a5';
           lblSt.textContent = `Error: ${err.message}`;
@@ -2971,8 +2995,13 @@
           currentTemplateKey = 'supabase_cuenca';
           clearRealBioData();
 
-          areaKm2 = Math.max(1, Math.round(Number(payload.area_km2) * 10) / 10);
-          aqAreaKm2 = Math.max(0.5, Math.min(150, +(3.0 * areaRatio()).toFixed(1)));
+          const _rawArea = Number(payload.area_km2) || 1;
+          areaKm2 = _rawArea < 10
+            ? Math.max(0.05, Math.round(_rawArea * 100) / 100)
+            : Math.round(_rawArea * 10) / 10;
+          aqAreaKm2 = _rawArea < 10
+            ? Math.max(0.05, Math.min(areaKm2, +(3.0 * areaRatio()).toFixed(2)))
+            : Math.max(0.5, Math.min(150, +(3.0 * areaRatio()).toFixed(1)));
 
           const dims = getTargetDims();
           SCOLS = dims.cols; SROWS = dims.rows;
@@ -3028,7 +3057,13 @@
             setC('cntCentros', m.n_centros);
             if (m.drenaje_error) addLog(`Aviso red_drenaje: ${m.drenaje_error}`, 'warn');
           } catch (lErr) {
+            ['cntDrenaje', 'cntBocatomas', 'cntCabeceras', 'cntCentros'].forEach(id => {
+              const el = document.getElementById(id); if (el) el.textContent = '';
+            });
             addLog(`Capas vectoriales omitidas: ${lErr.message}`, 'warn');
+          }
+          if (payload.es_cuenca === false) {
+            addLog(`Unidad territorial (${LEVEL_LABELS[lv] || lv}): ${payload.nombre}. No es una cuenca hidrológica cerrada.`, 'info');
           }
 
           snapshotBasinInit();
@@ -3042,7 +3077,7 @@
           }
         } catch (err) {
           lblSt.style.color = '#fca5a5';
-          lblSt.textContent = `Error al cargar cuenca: ${err.message}`;
+          lblSt.textContent = `Error al cargar territorio: ${err.message}`;
           addLog(`Error Supabase/Rasters: ${err.message}`, 'crit');
         } finally {
           if (btnLd) btnLd.disabled = false;
