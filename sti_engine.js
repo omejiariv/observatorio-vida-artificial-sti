@@ -1357,7 +1357,204 @@
     }
   }
 
+  // [v7.3.7] Tooltip hover contextual sobre el mapa principal (#simCanvas)
+  let mapTipEl = null, mapTipTimer = null, mapVecCache = { px: -999, py: -999, t: 0, ab: null, v: '', html: '' };
+  const MAP_VIEW_LABELS = {
+    base: 'Mapa Base', gee: 'Coberturas (GEE)', aquifer: 'Acuífero + Pozos',
+    dem: 'Relieve (DEM)', rain: 'Lluvia (PPAM)', ppam: 'Lluvia (PPAM)',
+    holdridge: 'Zonas Holdridge', isochrones: 'Isocronas', isocronas: 'Isocronas',
+    conservacion: 'Conservación + Hídrica', urbano: 'Áreas Urbanas', zonas_verdes: 'Zonas Verdes AMVA'
+  };
+  function getMapTip() {
+    if (!mapTipEl) {
+      mapTipEl = document.createElement('div');
+      mapTipEl.id = 'stiMapHoverTip';
+      mapTipEl.style.cssText = 'position:fixed;z-index:100002;pointer-events:none;display:none;max-width:335px;background:rgba(11,20,38,0.96);color:#e2e8f0;border:1px solid #38bdf8;border-radius:8px;padding:7px 10px;box-shadow:0 12px 28px rgba(0,0,0,0.65);font-size:10.8px;line-height:1.4;backdrop-filter:blur(4px);';
+    }
+    const host = document.fullscreenElement || document.body;
+    if (mapTipEl.parentNode !== host) host.appendChild(mapTipEl);
+    return mapTipEl;
+  }
+  function posMapTip(ev) {
+    if (!mapTipEl || mapTipEl.style.display === 'none') return;
+    const tw = mapTipEl.offsetWidth || 250, th = mapTipEl.offsetHeight || 78;
+    let lx = ev.clientX + 14, ty = ev.clientY - th - 12;
+    if (lx + tw > window.innerWidth - 10) lx = Math.max(10, ev.clientX - tw - 14);
+    if (ty < 10) ty = Math.min(window.innerHeight - th - 10, ev.clientY + 16);
+    mapTipEl.style.left = `${lx}px`; mapTipEl.style.top = `${ty}px`;
+  }
+  function hideMapTip() {
+    if (mapTipTimer) { clearTimeout(mapTipTimer); mapTipTimer = null; }
+    if (mapTipEl) mapTipEl.style.display = 'none';
+  }
+  function hasValidNeighbor(r, c, rad) {
+    for (let dr = -rad; dr <= rad; dr++) {
+      const row = stiGrid[r + dr];
+      if (!row) continue;
+      for (let dc = -rad; dc <= rad; dc++) { const v = row[c + dc]; if (v != null && v !== -2) return true; }
+    }
+    return false;
+  }
+  function readNativeCobLabel(r, c) {
+    if (!realCobNative) return '';
+    try {
+      let raw = null;
+      if (Array.isArray(realCobNative) && realCobNative[r]) raw = realCobNative[r][c];
+      else if (realCobNative.grid && realCobNative.grid[r]) raw = realCobNative.grid[r][c];
+      else if (realCobNative.data && realCobNative.data.length === SROWS * SCOLS) raw = realCobNative.data[r * SCOLS + c];
+      if (raw == null || raw < 0) return '';
+      const lbl = (realCobNative.labels && realCobNative.labels[raw]) || (realCobNative.names && realCobNative.names[raw]) || '';
+      return lbl ? `${lbl} (cód. ${raw})` : `Cód. nativo ${raw}`;
+    } catch (_) { return ''; }
+  }
+  function calcLocalSlope(r, c) {
+    if (!realElevGrid || !realElevGrid[r]) return null;
+    const z0 = Number(realElevGrid[r][c]);
+    if (!Number.isFinite(z0)) return null;
+    const cellM = Math.sqrt(Math.max(0.001, (typeof haPerCell === 'function' ? haPerCell() : 1)) * 10000);
+    const okZ = (rr, cc) => rr >= 0 && rr < SROWS && cc >= 0 && cc < SCOLS && stiGrid[rr] && stiGrid[rr][cc] !== -2 && realElevGrid[rr] && Number.isFinite(realElevGrid[rr][cc]);
+    const hL = okZ(r, c - 1), hR = okZ(r, c + 1), hU = okZ(r - 1, c), hD = okZ(r + 1, c);
+    const dzdx = (hL || hR) ? ((hR ? realElevGrid[r][c + 1] : z0) - (hL ? realElevGrid[r][c - 1] : z0)) / (((hL ? 1 : 0) + (hR ? 1 : 0)) * cellM) : 0;
+    const dzdy = (hU || hD) ? ((hD ? realElevGrid[r + 1][c] : z0) - (hU ? realElevGrid[r - 1][c] : z0)) / (((hU ? 1 : 0) + (hD ? 1 : 0)) * cellM) : 0;
+    const grad = Math.hypot(dzdx, dzdy);
+    return { pct: grad * 100, deg: Math.atan(grad) * (180 / Math.PI) };
+  }
+  function queryModelNodesAt(px, py, box) {
+    const items = [];
+    const toP = (cc, rr) => [box.ox + ((cc + 0.5) / SCOLS) * box.mapW, box.oy + ((rr + 0.5) / SROWS) * box.mapH];
+    if (Array.isArray(wells)) {
+      for (let i = 0; i < wells.length; i++) {
+        const w = wells[i];
+        if (!w || !Number.isFinite(w.c) || !Number.isFinite(w.r)) continue;
+        const [wx, wy] = toP(w.c, w.r);
+        if (Math.hypot(wx - px, wy - py) <= 10) { items.push(`<span style="color:#f8fafc;">Pozo P${i + 1}:</span> <strong>${Math.round(Number(w.qM3d) || 0)} m³/d</strong>`); break; }
+      }
+    }
+    const checkPt = (obj, lbl, col, reqAct) => {
+      if (!obj || (reqAct && !obj.active) || !Number.isFinite(obj.c) || !Number.isFinite(obj.r)) return;
+      const [ix, iy] = toP(obj.c, obj.r);
+      if (Math.hypot(ix - px, iy - py) <= 9) items.push(`<span style="color:${col};">${lbl}</span>`);
+    };
+    checkPt(bocatoma, 'Bocatoma del modelo', '#22d3ee', true);
+    checkPt(embalse, 'Embalse del modelo', '#38bdf8', true);
+    checkPt(bridge, 'Puente principal', '#fbbf24', true);
+    checkPt(school, 'Escuela del modelo', '#c084fc', false);
+    return items;
+  }
+  function getVectorHoverHtml(px, py, box, ab, viewKey, force) {
+    const now = performance.now(), sameCtx = (mapVecCache.ab === ab && mapVecCache.v === viewKey);
+    const moved = Math.hypot(px - mapVecCache.px, py - mapVecCache.py);
+    if (!force && sameCtx && ((moved < 3 && (now - mapVecCache.t) < 90) || (now - mapVecCache.t) < 45)) return mapVecCache.html;
+    let raw = '';
+    if (Supa && typeof Supa.inspectRealLayerAt === 'function') {
+      try { raw = Supa.inspectRealLayerAt(px, py, box.ox, box.oy, box.mapW, box.mapH) || ''; } catch (_) { raw = ''; }
+    }
+    const clean = String(raw).replace(/^(?:\s*<br\s*\/?>)+/i, '').trim();
+    mapVecCache = { px, py, t: now, ab, v: viewKey, html: clean };
+    return clean;
+  }
+  function buildMapHoverHtml(px, py, box, forceVec) {
+    if (!stiGrid || !stiGrid.length || !lastSnapshot) return '';
+    const c = Math.max(0, Math.min(SCOLS - 1, Math.floor(((px - box.ox) / box.mapW) * SCOLS)));
+    const r = Math.max(0, Math.min(SROWS - 1, Math.floor(((py - box.oy) / box.mapH) * SROWS)));
+    const code = stiGrid[r] ? stiGrid[r][c] : -2, outside = (code === -2 || code == null);
+    if (outside && !hasValidNeighbor(r, c, 2)) return '';
+    const ab = (Supa && Supa.getActiveBasin && Supa.getActiveBasin()) || window._stiCustomGeoContext || null;
+    const vp = ab && ab.viewport, viewKey = String(stiView || 'base');
+    let coordTxt = `Celda (${c}, ${r})`;
+    if (vp && Number.isFinite(vp.vxMin) && Number.isFinite(vp.vyMax) && vp.spanX > 0 && vp.spanY > 0) {
+      const lon = vp.vxMin + ((px - box.ox) / box.mapW) * vp.spanX;
+      const lat = vp.vyMax - ((py - box.oy) / box.mapH) * vp.spanY;
+      coordTxt = `${lat.toFixed(4)}°, ${lon.toFixed(4)}° <span style="color:#64748b;">· (${c},${r})</span>`;
+    }
+    const vecHtml = getVectorHoverHtml(px, py, box, ab, viewKey, forceVec);
+    const nodes = queryModelNodesAt(px, py, box);
+    if (outside) {
+      if (!vecHtml && !nodes.length) return '';
+      return `<div style="color:#94a3b8;font-size:9.8px;margin-bottom:3px;">${coordTxt}</div><div>${[nodes.join('<br/>'), vecHtml].filter(Boolean).join('<br/>')}</div>`;
+    }
+    const clim = lastSnapshot.clim || {};
+    const cellZ = (realElevGrid && realElevGrid[r] && Number.isFinite(realElevGrid[r][c])) ? Math.round(realElevGrid[r][c]) : Math.round((profileElev && profileElev[c]) || 1500);
+    const cellP = (realRainGrid && realRainGrid[r] && Number.isFinite(realRainGrid[r][c])) ? Math.round(realRainGrid[r][c]) : Math.round(baseAnnualRainMm);
+    const useName = (CELL_NAMES && CELL_NAMES[code]) ? CELL_NAMES[code] : `Uso ${code}`;
+    const onAq = !!(aqMask && aqMask[r] && aqMask[r][c] === 1);
+    const ddVal = (lastWellHydraulics && lastWellHydraulics.drawdown && lastWellHydraulics.drawdown[r]) ? (Number(lastWellHydraulics.drawdown[r][c]) || 0) : 0;
+    const viewLbl = MAP_VIEW_LABELS[viewKey] || viewKey, lines = [];
+    if (viewKey === 'dem') {
+      const sl = calcLocalSlope(r, c);
+      const slTxt = sl ? ` · Pend.: <b>${sl.pct.toFixed(1)}%</b> (${sl.deg.toFixed(1)}°)` : '';
+      lines.push(`<div style="color:#fcd34d;">Cota: <b>${cellZ.toLocaleString('es-CO')} m s. n. m.</b>${slTxt}</div>`);
+      lines.push(`<div>Uso: <b>${useName}</b> · PPAM: <b>${cellP.toLocaleString('es-CO')} mm/a</b></div>`);
+    } else if (viewKey === 'rain' || viewKey === 'ppam') {
+      const pEff = Math.round(cellP * (Number(clim.rainMult) || 1));
+      const enso = clim.ensoLabel ? ` (${clim.ensoLabel})` : '';
+      lines.push(`<div style="color:#38bdf8;">PPAM base: <b>${cellP.toLocaleString('es-CO')} mm/a</b> · Act.: <b>${pEff.toLocaleString('es-CO')} mm/a</b>${enso}</div>`);
+      lines.push(`<div>Cota: <b>${cellZ.toLocaleString('es-CO')} m</b> · Uso: <b>${useName}</b></div>`);
+    } else if (viewKey === 'aquifer') {
+      const aqClr = onAq ? '#22d3ee' : '#94a3b8';
+      const wtTxt = Number.isFinite(lastSnapshot.waterTableDepth) ? ` · Freático -${lastSnapshot.waterTableDepth.toFixed(1)} m` : '';
+      lines.push(`<div>Acuífero: <b style="color:${aqClr};">${onAq ? 'Libre / zona saturada' : 'Sin acuífero'}</b>${onAq ? wtTxt : ''}</div>`);
+      if (ddVal > 0.01) lines.push(`<div style="color:${ddVal >= 8 ? '#fca5a5' : '#fdba74'};">Abatimiento local: <b>${ddVal.toFixed(2)} m</b></div>`);
+      lines.push(`<div>Uso: <b>${useName}</b> · Cota: <b>${cellZ.toLocaleString('es-CO')} m</b></div>`);
+    } else if (viewKey === 'holdridge') {
+      const minZ = realBioMeta ? realBioMeta.minElevM : ((profileElev && profileElev.length) ? Math.min(...profileElev) : 1000);
+      const maxZ = realBioMeta ? Math.max(minZ + 80, realBioMeta.maxElevM) : Math.max(minZ + 100, (profileElev && profileElev.length) ? Math.max(...profileElev) : 2500);
+      const tLoc = (Number.isFinite(clim.tLow) && Number.isFinite(clim.tHigh) && maxZ > minZ)
+        ? (clim.tLow + ((cellZ - minZ) / (maxZ - minZ)) * (clim.tHigh - clim.tLow))
+        : Math.max(2, 28 - 0.006 * cellZ);
+      const rainLoc = cellP * (Number(clim.rainMult) || 1);
+      let hz = '';
+      if (typeof classifyHoldridge === 'function') { try { hz = classifyHoldridge(tLoc, rainLoc) || ''; } catch (_) {} }
+      if (hz) lines.push(`<div style="color:#6ee7b7;">Zona de vida: <b>${hz}</b></div>`);
+      lines.push(`<div>T est.: <b>${tLoc.toFixed(1)} °C</b> · Cota: <b>${cellZ.toLocaleString('es-CO')} m</b> · PPAM: <b>${Math.round(rainLoc).toLocaleString('es-CO')} mm/a</b></div>`);
+    } else if (viewKey === 'gee') {
+      const nat = readNativeCobLabel(r, c);
+      lines.push(`<div>Cobertura: <b style="color:#6ee7b7;">${useName}</b>${nat ? ` <span style="color:#94a3b8;">[${nat}]</span>` : ''}</div>`);
+      lines.push(`<div>Cota: <b>${cellZ.toLocaleString('es-CO')} m</b> · PPAM: <b>${cellP.toLocaleString('es-CO')} mm/a</b></div>`);
+    } else {
+      const aqChip = onAq ? ' · <span style="color:#22d3ee;">Acuífero</span>' : '';
+      lines.push(`<div>Uso: <b style="color:#e0f2fe;">${useName}</b>${aqChip}</div>`);
+      lines.push(`<div>Cota: <b>${cellZ.toLocaleString('es-CO')} m</b> · PPAM: <b>${cellP.toLocaleString('es-CO')} mm/a</b>${ddVal > 0.05 ? ` · Abat.: <b>${ddVal.toFixed(1)} m</b>` : ''}</div>`);
+    }
+    const extra = [nodes.join('<br/>'), vecHtml].filter(Boolean).join('<br/>');
+    const extraBlock = extra ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.24);font-size:10.2px;line-height:1.36;">${extra}</div>` : '';
+    return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:2px;"><strong style="color:#7dd3fc;font-size:10.6px;">${viewLbl}</strong><span style="color:#94a3b8;font-size:9.6px;">${coordTxt}</span></div>${lines.join('')}${extraBlock}`;
+  }
+  function bindMapHover() {
+    const cv = document.getElementById('simCanvas');
+    if (!cv || cv._stiMapHoverBound) return;
+    cv._stiMapHoverBound = true;
+    const getBox = () => (profileCanvasBox && profileCanvasBox.mapW > 0) ? profileCanvasBox : { ox: 6, oy: 6, mapW: 780, mapH: 420, lw: 792, lh: 528 };
+    const updateAt = (ev, forceVec) => {
+      const pyr = document.getElementById('pyramidCanvas');
+      if (!document.fullscreenElement && pyr && pyr.offsetParent === null) { hideMapTip(); return; }
+      if (ev.buttons !== 0 || (cv.parentElement && cv.parentElement.classList.contains('pan-dragging'))) { hideMapTip(); return; }
+      if (Profiles && Profiles.isDrawing && Profiles.isDrawing()) { hideMapTip(); return; }
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) { hideMapTip(); return; }
+      const box = getBox();
+      const px = ((ev.clientX - rect.left) / rect.width) * (box.lw || 792);
+      const py = ((ev.clientY - rect.top) / rect.height) * (box.lh || 528);
+      if (px < box.ox || px >= box.ox + box.mapW || py < box.oy || py >= box.oy + box.mapH) { hideMapTip(); return; }
+      const html = buildMapHoverHtml(px, py, box, forceVec);
+      if (!html) { hideMapTip(); return; }
+      const tip = getMapTip();
+      tip.innerHTML = html; tip.style.display = 'block';
+      posMapTip(ev);
+    };
+    cv.addEventListener('mousemove', ev => {
+      updateAt(ev, false);
+      if (mapTipTimer) clearTimeout(mapTipTimer);
+      const snapEv = { clientX: ev.clientX, clientY: ev.clientY, buttons: ev.buttons };
+      mapTipTimer = setTimeout(() => { mapTipTimer = null; updateAt(snapEv, true); }, 55);
+    });
+    cv.addEventListener('mouseleave', hideMapTip);
+    cv.addEventListener('mousedown', hideMapTip);
+    cv.addEventListener('wheel', hideMapTip, { passive: true });
+  }
+
   function renderMap() {
+    bindMapHover();
     const ctx = App.ctx;
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
     const cw = mapW / SCOLS, ch = mapH / SROWS;
