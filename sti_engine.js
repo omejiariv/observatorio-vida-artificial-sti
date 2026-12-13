@@ -290,6 +290,8 @@
 
   // Demografía 0..99
   let popM = new Float64Array(100), popF = new Float64Array(100);
+  let officialPyr = null, initGroups21M = null, initGroups21F = null;
+  function clearOfficialPyramid() { officialPyr = null; initGroups21M = null; initGroups21F = null; }
   let initGroups = new Array(10).fill(0);
 
   // Stocks físicos
@@ -382,6 +384,7 @@
   }
 
   function normalizeAgeWeights(changedIdx, newVal) {
+    clearOfficialPyramid();
     newVal = Math.max(1, Math.min(55, newVal));
     const othersSum = ageWeights.reduce((acc, v, i) => i === changedIdx ? acc : acc + v, 0);
     const remain = Math.max(1, 100 - newVal);
@@ -404,6 +407,14 @@
   function initDemography() {
     popM = new Float64Array(100);
     popF = new Float64Array(100);
+    if (officialPyr && Array.isArray(officialPyr.m100) && Array.isArray(officialPyr.f100)) {
+      for (let a = 0; a < 100; a++) { popM[a] = initPop * officialPyr.m100[a]; popF[a] = initPop * officialPyr.f100[a]; }
+      const b21 = getAgeGroups21(officialPyr);
+      initGroups21M = b21.male.slice(); initGroups21F = b21.female.slice();
+      initGroups = getAgeGroups().totals.slice();
+      return;
+    }
+    initGroups21M = null; initGroups21F = null;
     const sumW = ageWeights.reduce((a, b) => a + b, 0) || 100;
     for (let g = 0; g < 10; g++) {
       const gPop = initPop * (ageWeights[g] / sumW);
@@ -427,9 +438,18 @@
   }
 
   // v5.8: Calibración de pirámide etaria real y semillas urbanas (cabeceras + c. poblados)
+  window.addEventListener('sti:demo-cleared', () => {
+    if (!officialPyr || monthIndex !== 0) return;
+    clearOfficialPyramid(); initDemography();
+    if (window.App && window.App.render) window.App.render();
+  });
   window.addEventListener('sti:demo-calibrated', e => {
     const d = e && e.detail;
     if (!d) return;
+    if (monthIndex === 0) {
+      if (d.officialPyramid && Array.isArray(d.officialPyramid.m100) && Array.isArray(d.officialPyramid.f100)) officialPyr = d.officialPyramid;
+      else clearOfficialPyramid();
+    }
     if (Array.isArray(d.pyramidWeights) && d.pyramidWeights.length === 10) {
       ageWeights = d.pyramidWeights.slice();
       syncAgeSlidersUI();
@@ -466,6 +486,15 @@
       male[g] += popM[a]; female[g] += popF[a]; totals[g] += popM[a] + popF[a]; totalPop += popM[a] + popF[a];
     }
     return { male, female, totals, totalPop };
+  }
+  function getAgeGroups21(pyr) {
+    const male = new Array(21).fill(0), female = new Array(21).fill(0), totals = new Array(21).fill(0);
+    let totalPop = 0, totalM = 0, totalF = 0;
+    for (let a = 0; a < 99; a++) { const b = Math.floor(a / 5); male[b] += popM[a]; female[b] += popF[a]; }
+    const m100p = popM[99] * (pyr ? (Number(pyr.frac100M) || 0) : 0), f100p = popF[99] * (pyr ? (Number(pyr.frac100F) || 0) : 0);
+    male[19] += popM[99] - m100p; female[19] += popF[99] - f100p; male[20] = m100p; female[20] = f100p;
+    for (let b = 0; b < 21; b++) { totals[b] = male[b] + female[b]; totalM += male[b]; totalF += female[b]; totalPop += totals[b]; }
+    return { male, female, totals, totalM, totalF, totalPop };
   }
 
   function stepDemographyYear(stress) {
@@ -1145,7 +1174,7 @@
     initPop = sc.pop; areaKm2 = sc.area; pMax = sc.pmax;
     growthModel = sc.model; feedbackEnabled = sc.feedback;
     birthRate = sc.birth; deathRate = sc.death;
-    ageWeights = AGE_PROFILES[sc.profile].slice();
+    clearOfficialPyramid(); ageWeights = AGE_PROFILES[sc.profile].slice();
     ensoMode = sc.enso; ccTemp = sc.ccT; ccRain = sc.ccR;
     waterCons = sc.waterCons; schoolRooms = sc.schoolRooms || 5;
     aqPumpAllow = sc.aqPump;
@@ -2226,10 +2255,46 @@
     const w = cv.width, h = cv.height;
     c.clearRect(0, 0, w, h);
 
+    const sub = document.getElementById('pyramidSub');
+    if (officialPyr) {
+      const g21 = getAgeGroups21(officialPyr), rM = initGroups21M || g21.male, rF = initGroups21F || g21.female;
+      const maxV = Math.max(1, ...g21.male, ...g21.female, ...rM, ...rF);
+      const midX = w / 2, gap = 21, barW = w * 0.33, top = 16, rowH = (h - top - 3) / 21;
+      const mP = g21.totalPop > 0 ? ((g21.totalM / g21.totalPop) * 100).toFixed(1) : '50.0';
+      const fP = g21.totalPop > 0 ? ((g21.totalF / g21.totalPop) * 100).toFixed(1) : '50.0';
+      if (sub) {
+        sub.textContent = `Año ${Math.floor(monthIndex / 12)} · ${fmtNum(g21.totalPop)} hab · ${officialPyr.inherited ? 'Heredada 21g' : 'DANE 21g'}`;
+        sub.style.color = officialPyr.inherited ? '#fcd34d' : '#6ee7b7';
+        sub.title = officialPyr.inherited
+          ? `Pirámide 2026 heredada proporcionalmente del correg. ${officialPyr.corregPadre || ''} (21g · H ${mP}% / M ${fP}%)`
+          : `Pirámide oficial DANE/Alcaldía 2026 (21g · H ${mP}% / M ${fP}%)`;
+      }
+      c.font = 'bold 9px system-ui';
+      c.fillStyle = '#38bdf8'; c.textAlign = 'right'; c.fillText(`← HOM ${mP}%`, midX - gap, 11);
+      c.fillStyle = '#34d399'; c.textAlign = 'left';  c.fillText(`MUJ ${fP}% →`, midX + gap, 11);
+      const showAll = rowH >= 10; c.font = '7.5px monospace'; c.textBaseline = 'middle';
+      for (let b = 0; b < 21; b++) {
+        const y = top + (20 - b) * rowH, bh = Math.max(2, rowH - (showAll ? 1.8 : 1.4)), cy = y + bh / 2;
+        const mw = (g21.male[b] / maxV) * barW, fw = (g21.female[b] / maxV) * barW;
+        c.fillStyle = '#0284c7'; c.fillRect(midX - gap - mw, y, mw, bh);
+        c.fillStyle = '#10b981'; c.fillRect(midX + gap, y, fw, bh);
+        if (monthIndex > 0) {
+          const rmw = (rM[b] / maxV) * barW, rfw = (rF[b] / maxV) * barW;
+          c.strokeStyle = 'rgba(251,191,36,0.75)'; c.setLineDash([2, 2]); c.lineWidth = 0.9;
+          c.strokeRect(midX - gap - rmw, y, rmw, bh); c.strokeRect(midX + gap, y, rfw, bh); c.setLineDash([]);
+        }
+        if (showAll || b % 2 === 0) {
+          c.fillStyle = '#cbd5e1'; c.textAlign = 'center'; c.fillText(officialPyr.labels[b], midX, cy);
+          const rp = g21.totalPop > 0 ? (g21.totals[b] / g21.totalPop) * 100 : 0;
+          c.fillStyle = '#93a7c6'; c.textAlign = 'left'; c.fillText(rp >= 10 ? `${rp.toFixed(0)}%` : `${rp.toFixed(1)}%`, midX + gap + 3 + fw, cy);
+        }
+      }
+      c.textBaseline = 'alphabetic'; return;
+    }
+    if (sub) { sub.style.color = 'var(--accent-2)'; sub.title = ''; }
     const { male, female, totals, totalPop } = getAgeGroups();
     const maxVal = Math.max(10, ...male, ...female, ...initGroups.map(v => v * 0.55));
     const midX = w / 2, barW = w * 0.30, rowH = (h - 24) / 10;
-    const sub = document.getElementById('pyramidSub');
     if (sub) sub.textContent = `Año ${Math.floor(monthIndex / 12)} · ${fmtNum(totalPop)} hab`;
 
     c.font = 'bold 9.5px system-ui';
@@ -2843,7 +2908,7 @@
     on('stiAgeProfile', 'change', e => {
       const p = AGE_PROFILES[e.target.value];
       if (p) {
-        ageWeights = p.slice();
+        clearOfficialPyramid(); ageWeights = p.slice();
         syncAgeSlidersUI();
         resetSim({ keepMap: currentTemplateKey === 'empty' || !!customGeoJSON || !!customBasinPayload });
       }
@@ -3079,7 +3144,7 @@
               if (tpl.realBio.suggestedArchetype !== 'rural') {
                 birthRate = tpl.realBio.suggestedArchetype === 'urbano' ? 22 : 28;
                 deathRate = tpl.realBio.suggestedArchetype === 'urbano' ? 16 : 20;
-                ageWeights = AGE_PROFILES.bono.slice();
+                clearOfficialPyramid(); ageWeights = AGE_PROFILES.bono.slice();
               }
             }
           }

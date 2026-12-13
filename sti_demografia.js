@@ -111,6 +111,43 @@
     return Math.max(10, Number(row.pob_base) || 100);
   }
 
+  const PYR_LABELS_21 = ['0-4','5-9','10-14','15-19','20-24','25-29','30-34','35-39','40-44','45-49','50-54','55-59','60-64','65-69','70-74','75-79','80-84','85-89','90-94','95-99','100+'];
+  function buildOfficialPyramid(row) {
+    const raw = row && Array.isArray(row.piramide_2026) ? row.piramide_2026 : null;
+    if (!raw || raw.length !== 21) return null;
+    const h21 = new Array(21).fill(0), m21 = new Array(21).fill(0);
+    let totH = 0, totM = 0;
+    for (let i = 0; i < 21; i++) {
+      const it = raw[i] || {};
+      h21[i] = Math.max(0, Number(it.h) || 0); m21[i] = Math.max(0, Number(it.m) || 0);
+      totH += h21[i]; totM += m21[i];
+    }
+    const total = totH + totM;
+    if (!(total > 0)) return null;
+    const m100 = new Array(100).fill(0), f100 = new Array(100).fill(0);
+    for (let b = 0; b < 20; b++) {
+      const hm = (h21[b] / 5) / total, fm = (m21[b] / 5) / total;
+      for (let k = 0; k < 5; k++) { m100[b * 5 + k] += hm; f100[b * 5 + k] += fm; }
+    }
+    const h99b = h21[19] / 5, m99b = m21[19] / 5;
+    m100[99] += h21[20] / total; f100[99] += m21[20] / total;
+    let s100 = 0;
+    for (let a = 0; a < 100; a++) s100 += m100[a] + f100[a];
+    if (s100 > 0) for (let a = 0; a < 100; a++) { m100[a] /= s100; f100[a] /= s100; }
+    const w10 = new Array(10).fill(0);
+    for (let a = 0; a < 100; a++) w10[Math.min(9, Math.floor(a / 9))] += (m100[a] + f100[a]) * 100;
+    const src = String(row.fuente || '');
+    const inherited = /pir[a\u00e1]mide heredada/i.test(src) || String(row.nivel || '').toUpperCase() === 'VEREDA_MED';
+    const cm = src.match(/correg\.\s*(\d{2})/i) || String(row.llave || '').match(/^VEREDA_MED_(\d)/);
+    return {
+      labels: PYR_LABELS_21.slice(), m100, f100, weights10: w10.map(v => Number(v.toFixed(2))),
+      frac100M: (h99b + h21[20]) > 0 ? h21[20] / (h99b + h21[20]) : 0,
+      frac100F: (m99b + m21[20]) > 0 ? m21[20] / (m99b + m21[20]) : 0,
+      malePct: (totH / total) * 100, femalePct: (totM / total) * 100,
+      inherited, corregPadre: (inherited && cm) ? (cm[1].length === 1 ? cm[1] + '0' : cm[1]) : ''
+    };
+  }
+
   function computePyramidWeights(urbanFrac, rAnual) {
     const ruralProf = [14.5, 16.0, 14.5, 12.5, 11.5, 10.5, 8.5, 6.0, 4.0, 2.0];
     const urbanProf = [10.0, 12.5, 16.5, 16.0, 13.5, 11.5, 8.5, 6.0, 3.5, 2.0];
@@ -163,12 +200,14 @@
       ? 'urbano'
       : ((p2026 >= 50000 || densKm2 >= 120 || urbanFrac >= 0.45) ? 'mixto' : 'rural');
 
+    const officialPyramid = buildOfficialPyramid(row);
     return {
       p1985, p2026, p2042, p2050, pMax,
       rAnualPct: rAnual * 100,
       urbanFrac,
       suggestedArchetype,
-      pyramidWeights: computePyramidWeights(urbanFrac, rAnual),
+      pyramidWeights: officialPyramid ? officialPyramid.weights10.slice() : computePyramidWeights(urbanFrac, rAnual),
+      officialPyramid,
       usedModel: (modelMode === 'auto')
         ? ((Number(row.log_k) > 0 && Number(row.log_r) > 0) ? 'Logístico (Auto)' : 'Exponencial/Poly (Auto)')
         : modelMode
@@ -713,7 +752,8 @@
       const st = document.getElementById('stiDemoApplyNote');
       if (st) {
         const uPct = Math.round(sum.urbanFrac * 100);
-        st.textContent = `Calibrado: P(2026)=${sum.p2026.toLocaleString('es-CO')} · Pmax=${sum.pMax.toLocaleString('es-CO')} · ${sum.suggestedArchetype} (${uPct}%)`;
+        const pyrTag = sum.officialPyramid ? (sum.officialPyramid.inherited ? ` · pirámide heredada 21g (correg. ${sum.officialPyramid.corregPadre || '?'})` : ' · pirámide oficial 21g') : '';
+        st.textContent = `Calibrado: P(2026)=${sum.p2026.toLocaleString('es-CO')} · Pmax=${sum.pMax.toLocaleString('es-CO')} · ${sum.suggestedArchetype} (${uPct}%)${pyrTag}`;
         st.style.color = '#6ee7b7';
       }
     }
@@ -970,6 +1010,8 @@
       updateDemoUI();
       if (activeRow) {
         setTimeout(() => applyToCabin(false), 220);
+      } else {
+        window.dispatchEvent(new CustomEvent('sti:demo-cleared'));
       }
     } catch (err) {
       console.warn('[v5.8] Error consultando demografía maestra:', err);
@@ -1025,6 +1067,7 @@
       getSummary: () => computeSummary(activeRow),
       getPopulationAtSimYear: simYear => activeRow ? Math.max(10, Math.round(evalPopulation(activeRow, BASE_SIM_YEAR + (Number(simYear) || 0)))) : null,
       getPyramidWeights: () => { const s = computeSummary(activeRow); return s ? s.pyramidWeights : null; },
+      getOfficialPyramid: () => buildOfficialPyramid(activeRow),
       clearExpansion,
       renderUrbanSeeds,
       reconcileCohorts,
