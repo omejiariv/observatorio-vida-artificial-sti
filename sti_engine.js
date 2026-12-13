@@ -1362,7 +1362,8 @@
   const MAP_VIEW_LABELS = {
     base: 'Mapa Base', gee: 'Coberturas (GEE)', aquifer: 'Acuífero + Pozos',
     dem: 'Relieve (DEM)', rain: 'Lluvia (PPAM)', ppam: 'Lluvia (PPAM)',
-    holdridge: 'Zonas Holdridge', isochrones: 'Isocronas', isocronas: 'Isocronas',
+    holdridge: 'Zonas Holdridge', isochrone: 'Isocronas Puente', isochrones: 'Isocronas Puente', isocronas: 'Isocronas Puente',
+    escuelas: 'Escuelas Rurales', vias: 'Red Vial',
     conservacion: 'Conservación + Hídrica', urbano: 'Áreas Urbanas', zonas_verdes: 'Zonas Verdes AMVA'
   };
   function getMapTip() {
