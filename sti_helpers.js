@@ -51,7 +51,9 @@
       title: 'DHS — Densidad Habitacional Sostenible',
       match: /\bDHS\b|Densidad Habitacional/i,
       summary: 'Densidad poblacional efectiva (hab/ha) contrastada contra la altura promedio (pisos) y la capacidad de soporte urbano-ambiental.',
-      detail: 'Evalúa si el crecimiento se absorbe en altura con espacio público o mediante expansión horizontal que sella suelos permeables.'
+      detail: 'Evalúa si el crecimiento se absorbe en altura con espacio público o mediante expansión horizontal que sella suelos permeables.',
+      noteTitle: 'Desdoblamiento de hogares, suelo efectivo (IO/APH) y altura en pisos',
+      noteHtml: "<div class=\"sti-dhs-note\"><p>La mancha urbana y la necesidad de altura no las dicta la población (<b>P</b>) directamente, sino el <b>número de viviendas/hogares</b> (<b>V = P / O</b>), donde <b>O</b> es la ocupación promedio (<code>hab/viv</code>). Por eso el stock construido puede expandirse incluso con población estancada o en leve descenso (<i>desdoblamiento de hogares</i>).</p><p><b>Precisión histórica de escala:</b> las casas de 15 a 20 personas existieron en familias extensas tradicionales, aunque en las series oficiales censales de Colombia el promedio nacional partió más abajo y sigue cayendo con fuerza:</p><ul><li><b>Colombia (1993–2005, DANE):</b> el tamaño promedio del hogar bajó de <b>5.0</b> a <b>3.9</b> personas.</li><li><b>Colombia (2019–2023, ECV DANE):</b> pasó de <b>3.10</b> a <b>2.90</b> personas por hogar (<b>2.87</b> en cabeceras urbanas y <b>3.03</b> en centros poblados y rural disperso). Solo entre 1993 y 2023 eso implica <b>1.72×</b> más hogares para exactamente la misma población.</li><li><b>Medellín (ECV 2025):</b> los menores promedios de personas por vivienda aparecen en territorios envejecidos o de baja ocupación: <b>Palmitas (1.68)</b>, <b>El Poblado (2.36)</b>, <b>Laureles–Estadio (2.61)</b> y <b>Castilla (2.63)</b>.</li><li><b>Ritmo reciente en Medellín (2018–2026):</b> los hogares crecieron tres veces más rápido que la población (<b>+12%</b> frente a <b>+4%</b>; Medellín Cómo Vamos).</li></ul><div class=\"sti-eq\">P = V × O = (A<sub>urb</sub> · F · d<sub>v</sub>) · O &nbsp;&rArr;&nbsp; <b>F = P / (O · d<sub>v</sub> · A<sub>urb</sub>)</b></div><p>Donde <b>A<sub>urb</sub></b> es la huella urbana efectiva (ha), <b>d<sub>v</sub></b> es la densidad de viviendas por hectárea y por piso (<code>66.7 viv/(ha·piso)</code>, fórmula DENSURBAM <code>1.5·V / (100·A)</code>) y <b>F</b> es la altura promedio en pisos. Cuando <b>V = P / O</b> sube, el territorio solo tiene tres válvulas físicas:</p><ol><li><b>Expansión horizontal (&Delta;A<sub>urb</sub>):</b> mientras quede suelo urbanizable libre.</li><li><b>Subdivisión u ocupación en planta (&Delta;d<sub>v</sub>):</b> particionar viviendas grandes en apartamentos/apartaestudios o reducir patios y áreas libres.</li><li><b>Crecimiento en altura (&Delta;F):</b> densificación vertical una vez saturado el perímetro y el límite de subdivisión.</li></ol><p><b>Descomposición real del suelo (DENSURBAM 2017, 874 unidades base AMVA; &plusmn;0.1 pp por redondeo):</b></p><table><thead><tr><th>Ámbito (n)</th><th>IO const.</th><th>Vías</th><th>Equip.</th><th>EPE</th><th>Resto</th><th>APH</th></tr></thead><tbody><tr><td>Medellín Urbano (267)</td><td>29.9%</td><td>24.4%</td><td>4.5%</td><td>7.9%</td><td>33.3%</td><td>42.7%</td></tr><tr><td>AMVA Urbano (621)</td><td>29.0%</td><td>22.0%</td><td>4.1%</td><td>5.7%</td><td>39.1%</td><td>36.8%</td></tr><tr><td>AMVA Expansión (42)</td><td>4.4%</td><td>3.5%</td><td>0.5%</td><td>0.1%</td><td>91.5%</td><td>31.9%</td></tr><tr><td>AMVA Rural (211)</td><td>0.8%</td><td>1.5%</td><td>0.0%</td><td>0.2%</td><td>97.5%</td><td>25.1%</td></tr><tr><td>Los Conquistadores (1)</td><td>33.0%</td><td>47.6%</td><td>1.5%</td><td>8.3%</td><td>9.6%</td><td>32.1%</td></tr></tbody></table><p style=\"font-size:10.3px;color:#94a3b8;\"><i>Nota:</i> La altura efectiva se estima sobre la huella construida <b>IO</b> (30% urbano / 22% mixto / 15% rural) y la sostenible sobre <b>APH</b> (42% / 32% / 25%), descontando vías, equipamientos, EPE y retiros. En sectores con alta cubierta comercial o industrial (p. ej. La Candelaria o Guayabal), IO incluye techos no residenciales y la altura residencial representa una cota inferior.</p><details class=\"sti-sub-det\"><summary>Ejemplo de referencia: Los Conquistadores (Laureles–Estadio, 68 ha)</summary><p>En este barrio consolidado (47.6% del suelo en vías y 0.0 ha nuevas por urbanizar según DENSURBAM 2017), <b>9.501 hab</b> a <b>2.61 hab/viv</b> (ECV 2025) equivalen a <b>~3.640 viviendas</b> (53.5 viv/ha brutas). Aunque la población solo crezca <b>+4.8%</b> (de 9.501 a 9.956 hab; 146.4 hab/ha brutas), si por envejecimiento la ocupación baja de <b>2.61</b> a <b>2.10 hab/viv</b>, la demanda sube a <b>~4.741 viviendas</b> (<b>+30.2%</b>, más de seis veces el cambio poblacional). Con huella fija, esa presión exige subdivisión o mayor altura promedio, no 1 piso.</p></details></div>"
     },
     {
       key: 'OD_DBO',
@@ -117,6 +119,28 @@
         background: #0b1426; border: 1px solid #38bdf8; border-radius: 10px;
         padding: 16px 18px; color: #e2e8f0; box-shadow: 0 16px 40px rgba(0,0,0,0.65);
       }
+      .sti-help-ico[data-note="1"] { cursor: pointer; }
+      .sti-dhs-det { margin-top: 6px; border: 1px solid rgba(56,189,248,0.32); border-radius: 7px; padding: 6px 9px; background: rgba(15,23,42,0.72); }
+      .sti-dhs-det > summary, .sti-sub-det > summary { cursor: pointer; color: #7dd3fc; font-weight: 700; font-size: 11.4px; list-style: none; }
+      .sti-dhs-det > summary::-webkit-details-marker, .sti-sub-det > summary::-webkit-details-marker { display: none; }
+      .sti-dhs-det > summary::before, .sti-sub-det > summary::before { content: '▸  '; color: #34d399; }
+      .sti-dhs-det[open] > summary::before, .sti-sub-det[open] > summary::before { content: '▾  '; }
+      .sti-dhs-note { font-size: 11.2px; line-height: 1.46; color: #cbd5e1; margin-top: 6px; }
+      .sti-dhs-note p { margin: 5px 0; }
+      .sti-dhs-note ul, .sti-dhs-note ol { margin: 4px 0 6px 18px; padding: 0; }
+      .sti-dhs-note li { margin: 2px 0; }
+      .sti-dhs-note code { background: rgba(56,189,248,0.12); color: #bae6fd; padding: 0 3px; border-radius: 3px; font-size: 10.6px; }
+      .sti-dhs-note .sti-eq { text-align: center; padding: 6px 8px; margin: 7px 0; border-radius: 6px; background: rgba(2,132,199,0.16); border: 1px solid rgba(56,189,248,0.4); color: #e0f2fe; font-family: Georgia, serif; font-size: 12.2px; }
+      .sti-dhs-note table { width: 100%; border-collapse: collapse; margin: 5px 0; font-size: 10.4px; }
+      .sti-dhs-note th, .sti-dhs-note td { border: 1px solid rgba(148,163,184,0.25); padding: 2px 5px; text-align: right; }
+      .sti-dhs-note th:first-child, .sti-dhs-note td:first-child { text-align: left; }
+      .sti-dhs-note th { background: rgba(30,41,59,0.9); color: #7dd3fc; }
+      .sti-sub-det { margin-top: 6px; padding-top: 5px; border-top: 1px dashed rgba(148,163,184,0.3); }
+      .sti-live-dhs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; margin: 8px 0; padding: 7px; border-radius: 7px; background: rgba(16,185,129,0.09); border: 1px solid rgba(52,211,153,0.35); font-size: 10.6px; }
+      .sti-live-dhs span { display: block; color: #94a3b8; font-size: 9.8px; }
+      .sti-live-dhs strong { color: #6ee7b7; font-size: 11.8px; }
+      #stiNoteModal { position: fixed; inset: 0; z-index: 100000; display: none; background: rgba(2,6,23,0.80); align-items: center; justify-content: center; padding: 14px; }
+      #stiNoteBox { width: min(740px, 95vw); max-height: 86vh; overflow-y: auto; background: #0b1426; border: 1px solid #38bdf8; border-radius: 10px; padding: 14px 17px; color: #e2e8f0; box-shadow: 0 18px 44px rgba(0,0,0,0.7); }
       .sti-gloss-item {
         background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148,163,184,0.2);
         border-left: 3px solid #38bdf8; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px;
@@ -135,7 +159,8 @@
 
   function showTip(item, anchor) {
     const p = ensurePopover();
-    p.innerHTML = `<strong>${item.title}</strong>${item.summary}<span class="sub">${item.detail}</span>`;
+    const hint = item.noteHtml ? '<span style="display:block;color:#34d399;font-size:10.3px;margin-top:4px;font-weight:700;">Clic en (i) para desplegar nota metodológica completa →</span>' : '';
+    p.innerHTML = `<strong>${item.title}</strong>${item.summary}<span class="sub">${item.detail}</span>${hint}`;
     p.style.display = 'block';
     const r = anchor.getBoundingClientRect();
     const pw = p.offsetWidth || 300;
@@ -150,6 +175,23 @@
 
   function hideTip() {
     if (popEl) popEl.style.display = 'none';
+  }
+
+  let noteEl = null;
+  function openNoteModal(item) {
+    hideTip();
+    if (!noteEl) {
+      noteEl = document.createElement('div'); noteEl.id = 'stiNoteModal';
+      noteEl.addEventListener('click', e => { if (e.target === noteEl) noteEl.style.display = 'none'; });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && noteEl.style.display === 'flex') noteEl.style.display = 'none'; });
+      document.body.appendChild(noteEl);
+    }
+    const m = (item.key === 'DHS' && window._stiLastDensMeta) ? window._stiLastDensMeta : null;
+    const f1 = v => (Number(v) || 0).toFixed(1);
+    const live = m ? `<div class="sti-live-dhs"><div><span>Densidad bruta / DHS</span><strong>${f1(m.curDens)} / ${f1(m.dhsHabHa)} hab/ha</strong></div><div><span>Densidad s/APH (${Math.round((Number(m.aphFrac) || 0) * 100)}%)</span><strong>${f1(m.densNetaAph)} hab/ha</strong></div><div><span>Ocupación O(t) · Año ${Number(m.simYear) || 0}</span><strong>${f1(m.dhvNow)} hab/viv</strong><span>${m.dhvSource || ''}</span></div><div><span>Viviendas (V = P / O)</span><strong>${Math.round(Number(m.viviendas) || 0).toLocaleString('es-CO')} viv.</strong></div><div><span>Altura efectiva / sost.</span><strong>${f1(m.pisos)} / ${f1(m.pisosSost)} pisos</strong><span>IO ${Math.round((Number(m.ioFrac) || 0) * 100)}% (${f1(m.ioHa)} ha)</span></div></div>` : '';
+    noteEl.innerHTML = `<div id="stiNoteBox"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(56,189,248,0.3);padding-bottom:7px;margin-bottom:8px;"><strong style="font-size:13.5px;color:#7dd3fc;">${item.title}</strong><button type="button" id="btnCloseNote" class="btn sm" style="font-size:11px;">Cerrar ✕</button></div><div style="font-size:11.6px;color:#e2e8f0;">${item.summary}</div><div style="font-size:10.9px;color:#94a3b8;margin-top:2px;">${item.detail}</div>${live}<details class="sti-dhs-det" open><summary>${item.noteTitle || 'Nota metodológica'}</summary>${item.noteHtml}</details></div>`;
+    document.getElementById('btnCloseNote')?.addEventListener('click', () => { noteEl.style.display = 'none'; });
+    noteEl.style.display = 'flex';
   }
 
   function openGlossary() {
@@ -167,6 +209,7 @@
               <strong style="color:#6ee7b7; font-size:12px; display:block; margin-bottom:2px;">${g.title}</strong>
               <div style="font-size:11.8px; color:#e2e8f0;">${g.summary}</div>
               <div style="font-size:11px; color:#94a3b8; margin-top:3px;">${g.detail}</div>
+              ${g.noteHtml ? `<details class="sti-dhs-det"><summary>${g.noteTitle || 'Ver nota metodológica'}</summary>${g.noteHtml}</details>` : ''}
             </div>`).join('')}
         </div>`;
       modalEl.addEventListener('click', e => { if (e.target === modalEl) modalEl.style.display = 'none'; });
@@ -209,10 +252,11 @@
       const ico = document.createElement('span');
       ico.className = 'sti-help-ico';
       ico.dataset.key = found.key;
+      if (found.noteHtml) ico.dataset.note = '1';
       ico.textContent = 'i';
       ico.addEventListener('mouseenter', () => showTip(found, ico));
       ico.addEventListener('mouseleave', hideTip);
-      ico.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); showTip(found, ico); });
+      ico.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); if (found.noteHtml) openNoteModal(found); else showTip(found, ico); });
       el.appendChild(ico);
     });
   }

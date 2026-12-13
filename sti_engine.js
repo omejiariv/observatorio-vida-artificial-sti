@@ -446,7 +446,7 @@
   window.addEventListener('sti:demo-calibrated', e => {
     const d = e && e.detail;
     if (!d) return;
-    if (monthIndex === 0) {
+    if (monthIndex === 0 || d.fromLoad) {
       if (d.officialPyramid && Array.isArray(d.officialPyramid.m100) && Array.isArray(d.officialPyramid.f100)) officialPyr = d.officialPyramid;
       else clearOfficialPyramid();
     }
@@ -839,7 +839,9 @@
                     wt.riverOdScore * 0.12 + mob.airQualityScore * 0.08 + coalPct * 0.05 + landfillFreePct * 0.08 +
                     schoolScore * 0.06 + mob.mobInfraScore * 0.05 + wt.ptapTechScore * 0.05 + socialScore * 0.05;
     const isti = Math.max(0, Math.min(100, rawIsti * 0.65 + limiting.val * 0.35));
-    const densMetrics = IT.computeDensUrbamMetrics(infraCfg.archetype, totalPop, areaKm2, limiting.val);
+    const _dSum = (window.STIDemografia && window.STIDemografia.getSummary) ? window.STIDemografia.getSummary() : null;
+    const densMetrics = IT.computeDensUrbamMetrics(infraCfg.archetype, totalPop, areaKm2, limiting.val, { urbanHa: urbanC * hpc, urbanFrac: _dSum ? _dSum.urbanFrac : null, simYear: simYrNow, dhvOverride: _dSum ? _dSum.dhvOverride : null, dhvSource: _dSum ? _dSum.dhvSource : null });
+    window._stiLastDensMeta = Object.assign({ totalPop, areaKm2 }, densMetrics);
 
     return {
       clim, totalPop, families, children08, maizeHa, beanHa, forestHa, forestPct, rechargeHa,
@@ -1312,7 +1314,7 @@
     const m = s.mob;
     const w = s.wt;
     box.innerHTML = `
-      <strong>Morfología Urbana:</strong> DHS <strong>${dm.dhsHabHa.toFixed(1)} hab/ha</strong> (actual ${dm.curDens.toFixed(1)}) · Altura: <strong>${dm.pisos} piso${dm.pisos === 1 ? '' : 's'}</strong><br/>
+      <strong>Morfología Urbana:</strong> DHS <strong>${dm.dhsHabHa.toFixed(1)} hab/ha</strong> (bruta ${dm.curDens.toFixed(1)} · s/APH ${dm.densNetaAph.toFixed(1)}) · Altura req.: <strong>${dm.pisos.toFixed(1)} pisos</strong> (sost. ${dm.pisosSost.toFixed(1)}) · <strong>${fmtNum(Math.round(dm.viviendas))} viv.</strong> (${dm.dhvNow.toFixed(1)} hab/viv)<br/>
       <strong>Movilidad y Aire:</strong> Huella vial <strong>${m.mobSpaceM2Hab.toFixed(1)} m²/hab</strong> · PM2.5: <strong>${m.pm25UgM3.toFixed(1)} µg/m³</strong><br/>
       <strong>PTAP/PTAR:</strong> Pérdidas red ${(w.networkLossFrac * 100).toFixed(0)}% · Lodos PTAR ${w.biosolidsTonMonth.toFixed(1)} t/mes (${infraCfg.biosolidsMode}) · Esfuerzo gris: <strong>${m.grayEffort}%</strong>
     `;
@@ -2430,8 +2432,8 @@
       </div>
       <div class="kpi">
         <div class="label">Población · DHS</div>
-        <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;">· ${s.densMetrics.pisos} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
-        <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} (act. ${s.densMetrics.curDens.toFixed(1)}) hab/ha · ${fmtNum(s.children08)} niños</div>
+        <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;" title="Altura media requerida sobre huella construida (IO ${(s.densMetrics.ioFrac*100).toFixed(0)}%) · Sostenible s/APH: ${s.densMetrics.pisosSost.toFixed(1)} pisos · ${fmtNum(Math.round(s.densMetrics.viviendas))} viv. (${s.densMetrics.dhvSource})">· ${s.densMetrics.pisos.toFixed(1)} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
+        <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} (act. ${s.densMetrics.curDens.toFixed(1)}) hab/ha · ${s.densMetrics.dhvNow.toFixed(1)} h/v · ${fmtNum(s.children08)} niños</div>
       </div>
       <div class="kpi">
         <div class="label">PTAP · Acuífero</div>
@@ -3141,10 +3143,11 @@
             if (!wantEmpty && tpl.realBio.estimatedPop) {
               initPop = tpl.realBio.estimatedPop;
               pMax = Math.max(Math.round(initPop * 2.5), 20000);
+              clearOfficialPyramid();
               if (tpl.realBio.suggestedArchetype !== 'rural') {
                 birthRate = tpl.realBio.suggestedArchetype === 'urbano' ? 22 : 28;
                 deathRate = tpl.realBio.suggestedArchetype === 'urbano' ? 16 : 20;
-                clearOfficialPyramid(); ageWeights = AGE_PROFILES.bono.slice();
+                ageWeights = AGE_PROFILES.bono.slice();
               }
             }
           }

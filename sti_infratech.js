@@ -26,8 +26,9 @@
       label: 'Muy Rural',
       localFoodWeight: 1.0,
       landfillDensity: 0.80, // ton/m³
-      dhv: 4.5,              // hab/viv
-      aphFrac: 0.18,         // fracción habitable
+      dhv: 3.1, // DANE ECV rural
+      ioFrac: 0.15, // huella construida nucleo rural
+      aphFrac: 0.25, // DENSURBAM 2017: 25.1%
       defaults: {
         ptapCapPct: 65, ptapEffPct: 68,
         ptarCovPct: 15, ptarEffPct: 50, biosolidsMode: 'relleno',
@@ -41,8 +42,9 @@
       label: 'Mixto (Rururbano)',
       localFoodWeight: 0.55,
       landfillDensity: 0.95,
-      dhv: 3.4,
-      aphFrac: 0.30,
+      dhv: 3.0, // transicion urbano-rural
+      ioFrac: 0.22,
+      aphFrac: 0.32, // DENSURBAM 2017 exp.: 31.9%
       defaults: {
         ptapCapPct: 90, ptapEffPct: 78,
         ptarCovPct: 55, ptarEffPct: 70, biosolidsMode: 'relleno',
@@ -56,8 +58,9 @@
       label: 'Muy Urbano (Metropolitano)',
       localFoodWeight: 0.12, // Importa mayoría de alimentos -> evalúa Huella Externa
       landfillDensity: 1.08, // Compactación urbana
-      dhv: 3.05,             // Densidad habitacional base Valle de Aburrá
-      aphFrac: 0.42,
+      dhv: 2.9, // DANE ECV cabeceras
+      ioFrac: 0.30, // DENSURBAM 2017: 29.9% Med / 29.0% AMVA
+      aphFrac: 0.42, // DENSURBAM 2017: 42.7% Med
       defaults: {
         ptapCapPct: 105, ptapEffPct: 86,
         ptarCovPct: 84, ptarEffPct: 85, biosolidsMode: 'agricultura',
@@ -318,18 +321,42 @@
   }
 
   // ================= 4. DHS Y PISOS SOSTENIBLES (MÓDULO URBANO) =================
-  function computeDensUrbamMetrics(archKey, totalPop, areaKm2, limitingVal) {
+  function getDynamicDhv(archKey, simYear, dhvOverride) {
     const arch = ARCHETYPES[archKey] || ARCHETYPES.rural;
-    const areaHa = Math.max(1, areaKm2 * 100);
-    const curDens = totalPop / areaHa;
-    // Población sostenible escalada por la duela más corta del Barril de Liebig
+    const base = (Number(dhvOverride) > 0.8) ? Number(dhvOverride) : arch.dhv;
+    const floor = Math.min(1.6, Number((base * 0.90).toFixed(2)));
+    return floor + (base - floor) * Math.exp(-0.022 * Math.max(0, Number(simYear) || 0));
+  }
+
+  function computeDensUrbamMetrics(archKey, totalPop, areaKm2, limitingVal, opts) {
+    const o = opts || {}, arch = ARCHETYPES[archKey] || ARCHETYPES.rural;
+    const areaHa = Math.max(0.5, areaKm2 * 100), curDens = totalPop / areaHa;
     const sustFactor = Math.max(0.25, Math.min(1.6, limitingVal / 80));
-    const pSost = totalPop * sustFactor;
-    const dhsHabHa = pSost / areaHa;
-    const aphHa = Math.max(1, areaHa * arch.aphFrac);
-    // Fórmula de capacidad habitacional: ROUNDUP(1.5 * (P_sost / DHV) / (100 * APH), 0)
-    const pisos = Math.max(1, Math.ceil((1.5 * (pSost / arch.dhv)) / (100 * aphHa)));
-    return { curDens, dhsHabHa, pSost, pisos };
+    const pSost = totalPop * sustFactor, dhsHabHa = pSost / areaHa;
+    const dhvBase = (Number(o.dhvOverride) > 0.8) ? Number(o.dhvOverride) : arch.dhv;
+    const dhvNow = getDynamicDhv(archKey, o.simYear, o.dhvOverride);
+    const dhvSource = o.dhvSource || ('Base DANE ECV (' + arch.id + ')');
+    const viviendas = totalPop / Math.max(1, dhvNow);
+    const ioFrac = arch.ioFrac || 0.25, aphFrac = arch.aphFrac || 0.32;
+    const uFrac = (o.urbanFrac != null && Number.isFinite(Number(o.urbanFrac))) ? Math.max(0, Math.min(1, Number(o.urbanFrac))) : (arch.id === 'urbano' ? 0.95 : (arch.id === 'mixto' ? 0.50 : 0.15));
+    const rawU = Math.max(0, Number(o.urbanHa) || 0);
+    const aUrbHa = rawU > 0.05 ? Math.min(areaHa, Math.max(rawU, areaHa * 0.02)) : areaHa * Math.max(0.08, uFrac);
+    const dv = 100 / 1.5;
+    let ioHa, aphHa, pRaw, pSostRaw, densNetaAph;
+    if (uFrac >= 0.05) {
+      ioHa = Math.max(0.25, aUrbHa * ioFrac); aphHa = Math.max(0.5, aUrbHa * aphFrac);
+      pRaw = (viviendas * uFrac) / (dv * ioHa);
+      pSostRaw = ((pSost * uFrac) / Math.max(1, dhvNow)) / (dv * aphHa);
+      densNetaAph = (totalPop * uFrac) / aphHa;
+    } else {
+      aphHa = Math.max(0.5, areaHa * aphFrac); ioHa = Math.max(0.25, areaHa * 0.02);
+      pRaw = viviendas / (dv * aphHa);
+      pSostRaw = (pSost / Math.max(1, dhvNow)) / (dv * aphHa);
+      densNetaAph = totalPop / aphHa;
+    }
+    const pisos = Math.round(Math.max(1, Math.min(35, pRaw)) * 10) / 10;
+    const pisosSost = Math.round(Math.max(1, Math.min(35, pSostRaw)) * 10) / 10;
+    return { curDens, dhsHabHa, densNetaAph, pSost, pisos, pisosSost, dhvBase, dhvNow, dhvSource, viviendas, ioFrac, aphFrac, ioHa, aphHa, aUrbHa, urbanFrac: uFrac, simYear: Math.max(0, Number(o.simYear) || 0) };
   }
 
   // ================= 5. CAPA VECTORIAL DE INFRAESTRUCTURA SOBRE EL MAPA =================
@@ -457,6 +484,7 @@
     operateReservoir,
     evaluateWaterTech,
     evaluateMobilityAndUrban,
+    getDynamicDhv,
     computeDensUrbamMetrics,
     renderVectorOverlay,
     buildNarrative

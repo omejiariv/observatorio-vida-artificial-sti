@@ -148,6 +148,15 @@
     };
   }
 
+  function resolveDhvOverride(row) {
+    const k = String((row && row.llave) || '').toUpperCase();
+    if (/^(?:CORREG_MED_50_|VEREDA_MED_50)/.test(k)) return { dhv: 1.68, source: 'ECV 2025 · Palmitas' };
+    if (/^(?:COMUNA_MED_14_|BARRIO_MED_14\d{2}_)/.test(k)) return { dhv: 2.36, source: 'ECV 2025 · El Poblado' };
+    if (/^(?:COMUNA_MED_11_|BARRIO_MED_11\d{2}_)/.test(k)) return { dhv: 2.61, source: 'ECV 2025 · Laureles-Estadio' };
+    if (/^(?:COMUNA_MED_05_|BARRIO_MED_05\d{2}_)/.test(k)) return { dhv: 2.63, source: 'ECV 2025 · Castilla' };
+    return null;
+  }
+
   function computePyramidWeights(urbanFrac, rAnual) {
     const ruralProf = [14.5, 16.0, 14.5, 12.5, 11.5, 10.5, 8.5, 6.0, 4.0, 2.0];
     const urbanProf = [10.0, 12.5, 16.5, 16.0, 13.5, 11.5, 8.5, 6.0, 3.5, 2.0];
@@ -182,6 +191,10 @@
       const pu = Math.max(0, evalPopulation(urbanRow, 2026));
       const pr = Math.max(0, evalPopulation(ruralRow, 2026));
       if (pu + pr > 0) urbanFrac = pu / (pu + pr);
+    } else if (urbanRow && !ruralRow) {
+      urbanFrac = 1.0;
+    } else if (!urbanRow && ruralRow) {
+      urbanFrac = 0.0;
     } else {
       const lyrs = window.STISupabase && window.STISupabase.getActiveLayers && window.STISupabase.getActiveLayers();
       const nCab = (lyrs && Array.isArray(lyrs.cabeceras_municipales)) ? lyrs.cabeceras_municipales.length : 0;
@@ -201,6 +214,7 @@
       : ((p2026 >= 50000 || densKm2 >= 120 || urbanFrac >= 0.45) ? 'mixto' : 'rural');
 
     const officialPyramid = buildOfficialPyramid(row);
+    const dhvOvr = resolveDhvOverride(row);
     return {
       p1985, p2026, p2042, p2050, pMax,
       rAnualPct: rAnual * 100,
@@ -208,6 +222,8 @@
       suggestedArchetype,
       pyramidWeights: officialPyramid ? officialPyramid.weights10.slice() : computePyramidWeights(urbanFrac, rAnual),
       officialPyramid,
+      dhvOverride: dhvOvr ? dhvOvr.dhv : null,
+      dhvSource: dhvOvr ? dhvOvr.source : null,
       usedModel: (modelMode === 'auto')
         ? ((Number(row.log_k) > 0 && Number(row.log_r) > 0) ? 'Logístico (Auto)' : 'Exponencial/Poly (Auto)')
         : modelMode
@@ -491,6 +507,7 @@
     });
   }
 
+  let lastUrbanHomes = 0;
   function expandUrbanYear({ grid, elevGrid, cols, rows, haPerCell, totalPop, activeBasin, simYear, addLog }) {
     ensureBarrierControlsUI();
     if (!grid || !activeBasin || !activeBasin.viewport || !Number.isFinite(totalPop)) return null;
@@ -505,24 +522,26 @@
         urbanStats.leapfrogged = 0;
         urbanStats.prediosLostNoShield = 0;
       }
-      lastUrbanPop = totalPop;
+      lastUrbanPop = totalPop; lastUrbanHomes = 0;
     }
     lastSimYear = simYear;
     lastGridDims = { cols, rows };
 
     const sum = computeSummary(activeRow);
     const urbanFrac = sum ? sum.urbanFrac : 0.35;
-    const densHabHa = urbanFrac > 0.7 ? 85 : (urbanFrac > 0.4 ? 45 : 28);
-    const cellHa = Math.max(0.2, Number(haPerCell) || 1);
+    const archId = (sum && sum.suggestedArchetype) || (urbanFrac > 0.7 ? 'urbano' : (urbanFrac > 0.4 ? 'mixto' : 'rural'));
+    const itMod = window.STIInfraTech;
+    const dhvNow = (itMod && itMod.getDynamicDhv) ? itMod.getDynamicDhv(archId, simYear, sum && sum.dhvOverride) : (urbanFrac > 0.7 ? 2.9 : (urbanFrac > 0.4 ? 3.0 : 3.1));
+    const curHomes = totalPop / Math.max(1, dhvNow);
+    if (lastUrbanHomes <= 0) lastUrbanHomes = curHomes;
+    const vivPerHa = urbanFrac > 0.7 ? 38 : (urbanFrac > 0.4 ? 22 : 12);
+    const densHabHa = vivPerHa * dhvNow;
+    const cellHa = Math.max(0.005, Number(haPerCell) || 1);
     const cellMeters = Math.sqrt(cellHa * 10000);
 
-    const deltaPop = Math.max(0, totalPop - lastUrbanPop);
-    lastUrbanPop = totalPop;
-    if (deltaPop > 0) {
-      pendingUrbanHa += (deltaPop * Math.max(0.45, urbanFrac)) / densHabHa;
-    } else if (simYear >= 1 && !prediosShieldEnabled) {
-      pendingUrbanHa += cellHa * 0.65;
-    }
+    const deltaHomes = Math.max(0, curHomes - lastUrbanHomes);
+    lastUrbanPop = totalPop; lastUrbanHomes = curHomes;
+    if (deltaHomes > 0 && urbanFrac > 0.02) pendingUrbanHa += (deltaHomes * Math.max(0.35, urbanFrac)) / vivPerHa;
 
     let curUrban = 0;
     for (let r = 0; r < rows; r++) {
@@ -728,7 +747,7 @@
   }
 
   // ================= APLICAR MAGNITUDES REALES A LA CABINA (IDs EXACTOS) =================
-  function applyToCabin(silent = false) {
+  function applyToCabin(silent = false, fromLoad = false) {
     const sum = computeSummary(activeRow);
     if (!sum) return false;
 
@@ -746,7 +765,7 @@
       pmaxInp.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
-    window.dispatchEvent(new CustomEvent('sti:demo-calibrated', { detail: sum }));
+    window.dispatchEvent(new CustomEvent('sti:demo-calibrated', { detail: Object.assign({}, sum, { fromLoad }) }));
 
     if (!silent) {
       const st = document.getElementById('stiDemoApplyNote');
@@ -990,34 +1009,29 @@
   }
 
   // ================= ENLACE CON STISupabase =================
-  async function loadForBasin(payload) {
+  let demoLoadSeq = 0;
+  async function loadForBasin(payload, deferApply = false) {
     if (!payload) return;
-    cachedProtKey = '';
-    cachedProtMask = null;
-    newUrbanCells.clear();
-    activeSeedsCache = [];
+    const mySeq = ++demoLoadSeq;
+    cachedProtKey = ''; cachedProtMask = null; newUrbanCells.clear(); activeSeedsCache = [];
     try {
-      const res = await callRPC('obs_cuenca_demografia', {
-        p_nivel: String(payload.nivel || 'nss1').toLowerCase(),
-        p_codigo: String(payload.codigo || ''),
-        p_nombre: String(payload.nombre || '')
-      });
+      const res = await callRPC('obs_cuenca_demografia', { p_nivel: String(payload.nivel || 'nss1').toLowerCase(), p_codigo: String(payload.codigo || ''), p_nombre: String(payload.nombre || '') });
+      if (mySeq !== demoLoadSeq) return;
       demoData = res;
       const filas = (res && Array.isArray(res.filas)) ? res.filas : [];
       activeRow = filas.find(f => String(f.area || '').toLowerCase() === 'total') || filas[0] || null;
       urbanRow  = filas.find(f => String(f.area || '').toLowerCase() === 'urbana') || null;
       ruralRow  = filas.find(f => String(f.area || '').toLowerCase() === 'rural') || null;
       updateDemoUI();
-      if (activeRow) {
-        setTimeout(() => applyToCabin(false), 220);
-      } else {
-        window.dispatchEvent(new CustomEvent('sti:demo-cleared'));
+      if (!deferApply) {
+        if (activeRow) setTimeout(() => { if (mySeq === demoLoadSeq) applyToCabin(false, true); }, 180);
+        else window.dispatchEvent(new CustomEvent('sti:demo-cleared'));
       }
     } catch (err) {
+      if (mySeq !== demoLoadSeq) return;
       console.warn('[v5.8] Error consultando demografía maestra:', err);
-      demoData = null;
-      activeRow = null;
-      updateDemoUI();
+      demoData = null; activeRow = null; urbanRow = null; ruralRow = null;
+      window.dispatchEvent(new CustomEvent('sti:demo-cleared')); updateDemoUI();
     }
   }
 
@@ -1033,8 +1047,10 @@
     Supa.fetchBasinLayers = async function(payload) {
       const [baseRes] = await Promise.allSettled([
         origFetch ? origFetch.call(Supa, payload) : Promise.resolve(null),
-        loadForBasin(payload)
+        loadForBasin(payload, true)
       ]);
+      const seqDone = demoLoadSeq;
+      setTimeout(() => { if (seqDone !== demoLoadSeq) return; if (activeRow) applyToCabin(false, true); else window.dispatchEvent(new CustomEvent('sti:demo-cleared')); }, 160);
       if (baseRes.status === 'fulfilled') return baseRes.value;
       throw baseRes.reason;
     };
