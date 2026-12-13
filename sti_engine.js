@@ -1554,9 +1554,34 @@
     cv.addEventListener('wheel', hideMapTip, { passive: true });
   }
 
+  function ensureSimCanvasHiDpi(ctx) {
+    const cv = ctx && ctx.canvas; if (!cv) return 1;
+    const rect = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const target = ((rect.width || 792) * dpr) > 1800 ? 3 : 2;
+    const tw = 792 * target, th = 528 * target;
+    if (cv.width !== tw || cv.height !== th) { cv.width = tw; cv.height = th; }
+    ctx.setTransform(target, 0, 0, target, 0, 0);
+    ctx.fillStyle = '#050a14'; ctx.fillRect(0, 0, 792, 528);
+    window._stiCanvasScale = target;
+    window._stiGetTool = () => (typeof stiTool !== 'undefined' ? stiTool : 'inspect');
+    if (App && typeof App.render === 'function' && !App._stiHiDpiWrapped) {
+      const origRender = App.render.bind(App);
+      App.render = function(...args) {
+        const c0 = App.ctx && App.ctx.canvas;
+        if (c0 && App.simEngine !== 'sti' && (c0.width !== 792 || c0.height !== 528)) { c0.width = 792; c0.height = 528; App.ctx.setTransform(1, 0, 0, 1, 0, 0); window._stiCanvasScale = 1; }
+        const out = origRender(...args);
+        if (window.STIUX && typeof window.STIUX.syncPinnedProfile === 'function') window.STIUX.syncPinnedProfile();
+        return out;
+      };
+      App._stiHiDpiWrapped = true;
+    }
+    return target;
+  }
+
   function renderMap() {
     bindMapHover();
     const ctx = App.ctx;
+    ensureSimCanvasHiDpi(ctx);
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
     const cw = mapW / SCOLS, ch = mapH / SROWS;
     const s = lastSnapshot;
@@ -2766,6 +2791,8 @@
 
   // ================= INTERACCIÓN CON EL MAPA (INSPECTOR DEM + PPAM REAL) =================
   function handlePointer(px, py, isFirstClick) {
+    const _cvP = App && App.ctx && App.ctx.canvas;
+    if (_cvP && _cvP.width > 0 && _cvP.height > 0) { px *= 792 / _cvP.width; py *= 528 / _cvP.height; }
     const ox = 6, oy = 6, mapW = 780, mapH = 420;
     if (stiView === 'escuelas' && isFirstClick && window.STIViasEscuelas && window.STIViasEscuelas.handleCanvasClick) {
       if (window.STIViasEscuelas.handleCanvasClick(px, py, (Supa && Supa.getActiveBasin()) || window._stiCustomGeoContext || null, ox, oy, mapW, mapH)) return;

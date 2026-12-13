@@ -236,7 +236,7 @@
   function decorateLabels() {
     const targets = document.querySelectorAll('span, div, label, summary, strong, h3, h4');
     targets.forEach(el => {
-      if (el.dataset.stiHelperDone || el.closest('#stiGlossaryModal, #stiHelpPopover, #stiNoteModal')) return;
+      if (el.dataset.stiHelperDone || el.closest('#stiGlossaryModal, #stiHelpPopover, #stiNoteModal, #stiMapHoverTip, #stiChartHoverTip')) return;
       if (el.children.length > 1) return;
       const txt = (el.textContent || '').trim();
       if (!txt || txt.length > 62) return;
