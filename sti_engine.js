@@ -446,7 +446,8 @@
   window.addEventListener('sti:demo-calibrated', e => {
     const d = e && e.detail;
     if (!d) return;
-    if (monthIndex === 0 || d.fromLoad) {
+    const doApply = (monthIndex === 0 || d.fromLoad || d.forceApply);
+    if (doApply) {
       if (d.officialPyramid && Array.isArray(d.officialPyramid.m100) && Array.isArray(d.officialPyramid.f100)) officialPyr = d.officialPyramid;
       else clearOfficialPyramid();
     }
@@ -454,11 +455,15 @@
       ageWeights = d.pyramidWeights.slice();
       syncAgeSlidersUI();
     }
-    if (monthIndex === 0) {
+    if (doApply) {
       if (d.p2026) initPop = d.p2026;
       if (d.pMax) pMax = d.pMax;
       if (d.suggestedArchetype && typeof infraCfg !== 'undefined') {
-        infraCfg.archetype = d.suggestedArchetype;
+        if (infraCfg.archetype !== d.suggestedArchetype && window.STIInfraTech && window.STIInfraTech.getDefaultState) {
+          infraCfg = window.STIInfraTech.getDefaultState(d.suggestedArchetype);
+        } else {
+          infraCfg.archetype = d.suggestedArchetype;
+        }
         const archSel = Array.from(document.querySelectorAll('select')).find(sel =>
           Array.from(sel.options).some(o => o.value === 'urbano') &&
           Array.from(sel.options).some(o => o.value === 'mixto')
@@ -466,14 +471,13 @@
         if (archSel) archSel.value = d.suggestedArchetype;
         schoolRooms = d.suggestedArchetype === 'urbano' ? 12 : (d.suggestedArchetype === 'mixto' ? 8 : 5);
       }
-      initDemography();
       if (window.STIDemografia && window.STIDemografia.seedInitialUrban) {
         window.STIDemografia.seedInitialUrban({
           grid: stiGrid, elevGrid: realElevGrid, cols: SCOLS, rows: SROWS,
           activeBasin: Supa ? Supa.getActiveBasin() : null
         });
       }
-      recalcInitialStocksFromMap();
+      resetSim({ keepMap: true });
       if (window.App && window.App.render) window.App.render();
     }
   });
@@ -2432,7 +2436,7 @@
       </div>
       <div class="kpi">
         <div class="label">Población · DHS</div>
-        <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;" title="Altura media requerida sobre huella construida (IO ${(s.densMetrics.ioFrac*100).toFixed(0)}%) · Sostenible s/APH: ${s.densMetrics.pisosSost.toFixed(1)} pisos · ${fmtNum(Math.round(s.densMetrics.viviendas))} viv. (${s.densMetrics.dhvSource})">· ${s.densMetrics.pisos.toFixed(1)} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
+        <div class="value" style="color:#38bdf8">${fmtNum(s.totalPop)} <span style="color:#34d399;font-size:0.74rem;" title="Altura media requerida (${s.densMetrics.urbanFrac < 0.05 ? `rural s/APH ${(s.densMetrics.aphFrac*100).toFixed(0)}%` : `IO ${(s.densMetrics.ioFrac*100).toFixed(0)}%`}) · Sostenible s/APH: ${s.densMetrics.pisosSost.toFixed(1)} pisos · ${fmtNum(Math.round(s.densMetrics.viviendas))} viv. (${s.densMetrics.dhvSource})">· ${s.densMetrics.pisos.toFixed(1)} piso${s.densMetrics.pisos === 1 ? '' : 's'}</span></div>
         <div class="sub">DHS ${s.densMetrics.dhsHabHa.toFixed(1)} (act. ${s.densMetrics.curDens.toFixed(1)}) hab/ha · ${s.densMetrics.dhvNow.toFixed(1)} h/v · ${fmtNum(s.children08)} niños</div>
       </div>
       <div class="kpi">
@@ -3179,7 +3183,12 @@
           }
 
           snapshotBasinInit();
-          resetSim({ keepMap: true });
+          if (window.STIDemografia && window.STIDemografia.getActiveRow && window.STIDemografia.getActiveRow()) {
+            window.STIDemografia.applyToCabin(false, true);
+          } else {
+            clearOfficialPyramid();
+            resetSim({ keepMap: true });
+          }
 
           lblSt.style.color = '#34d399';
           if (realBioMeta) {

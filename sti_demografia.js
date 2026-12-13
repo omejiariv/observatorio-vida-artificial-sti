@@ -209,7 +209,9 @@
     const ab = window.STISupabase && window.STISupabase.getActiveBasin && window.STISupabase.getActiveBasin();
     const areaKm2 = Math.max(0.5, Number(ab && ab.area_km2) || 50);
     const densKm2 = p2026 / areaKm2;
-    const suggestedArchetype = (p2026 >= 500000 || densKm2 >= 800 || urbanFrac >= 0.72)
+    const _nivMed = String(row.nivel || '').toUpperCase();
+    if (_nivMed === 'BARRIO_MED' || _nivMed === 'COMUNA_MED') urbanFrac = 1.0;
+    const suggestedArchetype = (_nivMed === 'BARRIO_MED' || _nivMed === 'COMUNA_MED' || p2026 >= 500000 || densKm2 >= 800 || urbanFrac >= 0.72)
       ? 'urbano'
       : ((p2026 >= 50000 || densKm2 >= 120 || urbanFrac >= 0.45) ? 'mixto' : 'rural');
 
@@ -757,15 +759,12 @@
     if (popInp) {
       popInp.value = String(sum.p2026);
       popInp.dispatchEvent(new Event('input', { bubbles: true }));
-      popInp.dispatchEvent(new Event('change', { bubbles: true }));
     }
     if (pmaxInp) {
       pmaxInp.value = String(sum.pMax);
       pmaxInp.dispatchEvent(new Event('input', { bubbles: true }));
-      pmaxInp.dispatchEvent(new Event('change', { bubbles: true }));
     }
-
-    window.dispatchEvent(new CustomEvent('sti:demo-calibrated', { detail: Object.assign({}, sum, { fromLoad }) }));
+    window.dispatchEvent(new CustomEvent('sti:demo-calibrated', { detail: Object.assign({}, sum, { fromLoad, forceApply: !silent }) }));
 
     if (!silent) {
       const st = document.getElementById('stiDemoApplyNote');
@@ -1013,6 +1012,7 @@
   async function loadForBasin(payload, deferApply = false) {
     if (!payload) return;
     const mySeq = ++demoLoadSeq;
+    demoData = null; activeRow = null; urbanRow = null; ruralRow = null;
     cachedProtKey = ''; cachedProtMask = null; newUrbanCells.clear(); activeSeedsCache = [];
     try {
       const res = await callRPC('obs_cuenca_demografia', { p_nivel: String(payload.nivel || 'nss1').toLowerCase(), p_codigo: String(payload.codigo || ''), p_nombre: String(payload.nombre || '') });
@@ -1049,8 +1049,7 @@
         origFetch ? origFetch.call(Supa, payload) : Promise.resolve(null),
         loadForBasin(payload, true)
       ]);
-      const seqDone = demoLoadSeq;
-      setTimeout(() => { if (seqDone !== demoLoadSeq) return; if (activeRow) applyToCabin(false, true); else window.dispatchEvent(new CustomEvent('sti:demo-cleared')); }, 160);
+      // [v7.3.5] La aplicacion determinista se dispara en sti_engine.js al finalizar todos los wrappers
       if (baseRes.status === 'fulfilled') return baseRes.value;
       throw baseRes.reason;
     };

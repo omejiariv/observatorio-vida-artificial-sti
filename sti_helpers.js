@@ -188,7 +188,7 @@
     }
     const m = (item.key === 'DHS' && window._stiLastDensMeta) ? window._stiLastDensMeta : null;
     const f1 = v => (Number(v) || 0).toFixed(1);
-    const live = m ? `<div class="sti-live-dhs"><div><span>Densidad bruta / DHS</span><strong>${f1(m.curDens)} / ${f1(m.dhsHabHa)} hab/ha</strong></div><div><span>Densidad s/APH (${Math.round((Number(m.aphFrac) || 0) * 100)}%)</span><strong>${f1(m.densNetaAph)} hab/ha</strong></div><div><span>Ocupación O(t) · Año ${Number(m.simYear) || 0}</span><strong>${f1(m.dhvNow)} hab/viv</strong><span>${m.dhvSource || ''}</span></div><div><span>Viviendas (V = P / O)</span><strong>${Math.round(Number(m.viviendas) || 0).toLocaleString('es-CO')} viv.</strong></div><div><span>Altura efectiva / sost.</span><strong>${f1(m.pisos)} / ${f1(m.pisosSost)} pisos</strong><span>IO ${Math.round((Number(m.ioFrac) || 0) * 100)}% (${f1(m.ioHa)} ha)</span></div></div>` : '';
+    const live = m ? `<div class="sti-live-dhs"><div><span>Densidad bruta / DHS</span><strong>${f1(m.curDens)} / ${f1(m.dhsHabHa)} hab/ha</strong></div><div><span>Densidad s/APH (${Math.round((Number(m.aphFrac) || 0) * 100)}%)</span><strong>${f1(m.densNetaAph)} hab/ha</strong></div><div><span>Ocupación O(t) · Año ${Number(m.simYear) || 0}</span><strong>${f1(m.dhvNow)} hab/viv</strong><span>${m.dhvSource || ''}</span></div><div><span>Viviendas (V = P / O)</span><strong>${Math.round(Number(m.viviendas) || 0).toLocaleString('es-CO')} viv.</strong></div><div><span>Altura efectiva / sost.</span><strong>${f1(m.pisos)} / ${f1(m.pisosSost)} pisos</strong><span>${(Number(m.urbanFrac) < 0.05) ? `Rural s/APH ${Math.round((Number(m.aphFrac) || 0) * 100)}% (${f1(m.aphHa)} ha)` : `IO ${Math.round((Number(m.ioFrac) || 0) * 100)}% (${f1(m.ioHa)} ha)`}</span></div></div>` : '';
     noteEl.innerHTML = `<div id="stiNoteBox"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(56,189,248,0.3);padding-bottom:7px;margin-bottom:8px;"><strong style="font-size:13.5px;color:#7dd3fc;">${item.title}</strong><button type="button" id="btnCloseNote" class="btn sm" style="font-size:11px;">Cerrar ✕</button></div><div style="font-size:11.6px;color:#e2e8f0;">${item.summary}</div><div style="font-size:10.9px;color:#94a3b8;margin-top:2px;">${item.detail}</div>${live}<details class="sti-dhs-det" open><summary>${item.noteTitle || 'Nota metodológica'}</summary>${item.noteHtml}</details></div>`;
     document.getElementById('btnCloseNote')?.addEventListener('click', () => { noteEl.style.display = 'none'; });
     noteEl.style.display = 'flex';
@@ -236,7 +236,7 @@
   function decorateLabels() {
     const targets = document.querySelectorAll('span, div, label, summary, strong, h3, h4');
     targets.forEach(el => {
-      if (el.dataset.stiHelperDone || el.closest('#stiGlossaryModal, #stiHelpPopover')) return;
+      if (el.dataset.stiHelperDone || el.closest('#stiGlossaryModal, #stiHelpPopover, #stiNoteModal')) return;
       if (el.children.length > 1) return;
       const txt = (el.textContent || '').trim();
       if (!txt || txt.length > 62) return;
