@@ -45,6 +45,11 @@
   let panelMounted = false;
   let mountAttempts = 0;
   let lastPanelSig = '';
+  let lastLegendPop = -1;
+
+  function isExclusiveViewActive() {
+    return window._stiActiveView === 'zonas_verdes' || !!document.querySelector('#stiOverlayBar .chip-btn.active[data-stiview="zonas_verdes"]');
+  }
 
   function setCallbacks(onRender, onLegend) {
     if (typeof onRender === 'function') renderCb = onRender;
@@ -229,7 +234,7 @@
       }
       lastPanelSig = '';
       updatePanelUI();
-      if (window._stiActiveView === 'zonas_verdes') scheduleLegend();
+      if (isExclusiveViewActive()) scheduleLegend();
     } else {
       updatePanelUI();
     }
@@ -246,7 +251,7 @@
       const emptyEntry = { status: 'ok', outside: true, meta: EMPTY_META, features: [], error: '' };
       setCache(key, emptyEntry);
       updatePanelUI();
-      if (window._stiActiveView === 'zonas_verdes') scheduleLegend();
+      if (isExclusiveViewActive()) scheduleLegend();
       return emptyEntry;
     }
 
@@ -295,7 +300,7 @@
         if (activeKey === key) {
           lastPanelSig = '';
           updatePanelUI();
-          if (window._stiActiveView === 'zonas_verdes') scheduleLegend();
+          if (isExclusiveViewActive()) scheduleLegend();
           triggerRender();
         }
       })
@@ -305,7 +310,7 @@
         if (activeKey === key) {
           lastPanelSig = '';
           updatePanelUI();
-          if (window._stiActiveView === 'zonas_verdes') scheduleLegend();
+          if (isExclusiveViewActive()) scheduleLegend();
           triggerRender();
         }
       });
@@ -539,6 +544,12 @@
     ctx.restore();
 
     const entry = ensureForTarget(target, geomHint);
+    const _liveP = getActivePop();
+    if (_liveP !== lastLegendPop) {
+      lastLegendPop = _liveP;
+      const _yrEl = document.getElementById('zvYearSel');
+      if (isExclusiveViewActive() && document.activeElement !== _yrEl) scheduleLegend();
+    }
     let drawn = 0;
 
     if (entry && entry.status === 'loading') {
@@ -720,7 +731,7 @@
         ? ` <select id="zvYearSel" style="font-size:0.7rem; font-weight:600; padding:2px 6px; width:auto; margin-left:6px; background:#0f2922; color:#a7f3d0; border:1px solid rgba(52,211,153,0.75); border-radius:4px; cursor:pointer;" title="Filtrar zonas verdes acumuladas hasta el año de corte">${optsYr}</select>${btnSum}`
         : '') +
       `<span style="font-size:0.66rem; color:#94a3b8; width:100%; display:block; margin-top:2px;">` +
-      `Cobertura: 8 mpios. AMVA (sin Caldas ni La Estrella). *m²/hab usa población activa del simulador. Clic en un polígono para inspeccionar.</span>`;
+      `Cobertura: 8 mpios. AMVA (sin Caldas ni La Estrella). *m²/hab usa población activa (oficial DANE/Alcaldía cuando la escala tiene serie). Clic en un polígono para inspeccionar.</span>`;
   }
 
   function bindLegendControls(container) {
@@ -820,7 +831,7 @@
       `</tr></thead><tbody>${topRows}</tbody></table></div></div>` +
       `<div style="margin-top:10px; font-size:0.67rem; color:#94a3b8; line-height:1.35;">` +
       `Cobertura: Medellín, Bello, Itagüí, Girardota, Barbosa, Sabaneta, Envigado y Copacabana (sin datos de Caldas ni La Estrella). ` +
-      `*m²/hab se calcula con la población activa del simulador (estimada desde raster en escalas sin matriz conectada).` +
+      `*m²/hab usa la población activa del simulador (DANE/Alcaldía cuando la escala tiene serie conectada; si no, estimada desde raster).` +
       `</div></div>`;
 
     document.body.appendChild(wrap);
@@ -838,7 +849,7 @@
         const found = entry.features.find(f => f.oid === oid);
         if (found) {
           selectedOid = found.oid;
-          if (!overlayEnabled && window._stiActiveView !== 'zonas_verdes') {
+          if (!overlayEnabled && !isExclusiveViewActive()) {
             overlayEnabled = true;
             const chk = document.getElementById('chkZonasVerdes');
             if (chk) chk.checked = true;
