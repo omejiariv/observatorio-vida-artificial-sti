@@ -211,9 +211,11 @@
     const densKm2 = p2026 / areaKm2;
     const _nivMed = String(row.nivel || '').toUpperCase();
     if (_nivMed === 'BARRIO_MED' || _nivMed === 'COMUNA_MED') urbanFrac = 1.0;
-    const suggestedArchetype = (_nivMed === 'BARRIO_MED' || _nivMed === 'COMUNA_MED' || p2026 >= 500000 || densKm2 >= 800 || urbanFrac >= 0.72)
-      ? 'urbano'
-      : ((p2026 >= 50000 || densKm2 >= 120 || urbanFrac >= 0.45) ? 'mixto' : 'rural');
+    const suggestedArchetype = (_nivMed === 'VEREDA_MED' && urbanFrac <= 0)
+      ? 'rural'
+      : ((_nivMed === 'BARRIO_MED' || _nivMed === 'COMUNA_MED' || p2026 >= 500000 || densKm2 >= 800 || urbanFrac >= 0.72)
+          ? 'urbano'
+          : ((p2026 >= 50000 || densKm2 >= 120 || urbanFrac >= 0.45) ? 'mixto' : 'rural'));
 
     const officialPyramid = buildOfficialPyramid(row);
     const dhvOvr = resolveDhvOverride(row);

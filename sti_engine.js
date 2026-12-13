@@ -2279,11 +2279,15 @@
       c.fillStyle = '#38bdf8'; c.textAlign = 'right'; c.fillText(`← HOM ${mP}%`, midX - gap, 11);
       c.fillStyle = '#34d399'; c.textAlign = 'left';  c.fillText(`MUJ ${fP}% →`, midX + gap, 11);
       const showAll = rowH >= 10; c.font = '7.5px monospace'; c.textBaseline = 'middle';
+      pyrHitboxes = [];
       for (let b = 0; b < 21; b++) {
         const y = top + (20 - b) * rowH, bh = Math.max(2, rowH - (showAll ? 1.8 : 1.4)), cy = y + bh / 2;
         const mw = (g21.male[b] / maxV) * barW, fw = (g21.female[b] / maxV) * barW;
-        c.fillStyle = '#0284c7'; c.fillRect(midX - gap - mw, y, mw, bh);
-        c.fillStyle = '#10b981'; c.fillRect(midX + gap, y, fw, bh);
+        const isHov = (hoverPyrIdx === b);
+        if (isHov) { c.fillStyle = 'rgba(125,211,252,0.14)'; c.fillRect(4, y - 0.5, w - 8, bh + 1); }
+        c.fillStyle = isHov ? '#38bdf8' : '#0284c7'; c.fillRect(midX - gap - mw, y, mw, bh);
+        c.fillStyle = isHov ? '#34d399' : '#10b981'; c.fillRect(midX + gap, y, fw, bh);
+        pyrHitboxes.push({ idx: b, y1: y - 0.5, y2: y + rowH, x1: 4, x2: w - 4, label: officialPyr.labels[b], male: g21.male[b], female: g21.female[b], totalPop: g21.totalPop, initTot: rM[b] + rF[b], mode: officialPyr.inherited ? 'Heredada 21g' : 'DANE 21g' });
         if (monthIndex > 0) {
           const rmw = (rM[b] / maxV) * barW, rfw = (rF[b] / maxV) * barW;
           c.strokeStyle = 'rgba(251,191,36,0.75)'; c.setLineDash([2, 2]); c.lineWidth = 0.9;
@@ -2307,11 +2311,15 @@
     c.fillStyle = '#38bdf8'; c.textAlign = 'right'; c.fillText('← HOM', midX - 24, 12);
     c.fillStyle = '#34d399'; c.textAlign = 'left';  c.fillText('MUJ →', midX + 24, 12);
 
+    pyrHitboxes = [];
     for (let g = 0; g < 10; g++) {
       const y = 18 + (9 - g) * rowH, bh = rowH - 3.5;
       const mw = (male[g] / maxVal) * barW, fw = (female[g] / maxVal) * barW;
-      c.fillStyle = '#0284c7'; c.fillRect(midX - 20 - mw, y, mw, bh);
-      c.fillStyle = '#10b981'; c.fillRect(midX + 20, y, fw, bh);
+      const isHov = (hoverPyrIdx === g);
+      if (isHov) { c.fillStyle = 'rgba(125,211,252,0.14)'; c.fillRect(4, y - 1, w - 8, bh + 2); }
+      c.fillStyle = isHov ? '#38bdf8' : '#0284c7'; c.fillRect(midX - 20 - mw, y, mw, bh);
+      c.fillStyle = isHov ? '#34d399' : '#10b981'; c.fillRect(midX + 20, y, fw, bh);
+      pyrHitboxes.push({ idx: g, y1: y - 1, y2: y + rowH, x1: 4, x2: w - 4, label: AGE_LABELS[g], male: male[g], female: female[g], totalPop, initTot: initGroups[g], mode: '10 grupos' });
 
       const ih = (initGroups[g] * 0.5 / maxVal) * barW;
       c.strokeStyle = 'rgba(251,191,36,0.7)'; c.setLineDash([2, 2]); c.lineWidth = 1;
@@ -2323,6 +2331,97 @@
       const pct = totalPop > 0 ? ((totals[g] / totalPop) * 100).toFixed(0) : '0';
       c.fillStyle = '#93a7c6'; c.textAlign = 'left';
       c.fillText(`${pct}%`, midX + 23 + fw, y + bh - 2.5);
+    }
+  }
+
+  let pyrHitboxes = [], liebigHitboxes = [], hoverPyrIdx = -1, hoverLiebigIdx = -1, chartTipEl = null;
+  function getChartTip() {
+    if (chartTipEl) return chartTipEl;
+    chartTipEl = document.createElement('div');
+    chartTipEl.id = 'stiChartHoverTip';
+    chartTipEl.style.cssText = 'position:fixed;z-index:100001;pointer-events:none;display:none;max-width:270px;background:rgba(11,20,38,0.96);color:#e2e8f0;border:1px solid #38bdf8;border-radius:8px;padding:7px 10px;box-shadow:0 10px 26px rgba(0,0,0,0.6);font-size:11px;line-height:1.42;backdrop-filter:blur(4px);';
+    document.body.appendChild(chartTipEl);
+    return chartTipEl;
+  }
+  function showChartTip(ev, html) {
+    const el = getChartTip();
+    el.innerHTML = html;
+    el.style.display = 'block';
+    const tw = el.offsetWidth || 220, th = el.offsetHeight || 84;
+    let lx = ev.clientX + 12, ty = ev.clientY - th - 10;
+    if (lx + tw > window.innerWidth - 10) lx = Math.max(10, ev.clientX - tw - 12);
+    if (ty < 10) ty = Math.min(window.innerHeight - th - 10, ev.clientY + 14);
+    el.style.left = `${lx}px`; el.style.top = `${ty}px`;
+  }
+  function hideChartTip() {
+    if (chartTipEl) chartTipEl.style.display = 'none';
+  }
+  function canvasCoords(cv, ev) {
+    const r = cv.getBoundingClientRect();
+    if (!r.width || !r.height) return { x: -1, y: -1 };
+    return { x: ((ev.clientX - r.left) / r.width) * cv.width, y: ((ev.clientY - r.top) / r.height) * cv.height };
+  }
+  function bindChartHover() {
+    const pCv = document.getElementById('pyramidCanvas');
+    if (pCv && !pCv._stiHoverBound) {
+      pCv._stiHoverBound = true;
+      pCv.addEventListener('mousemove', ev => {
+        const pt = canvasCoords(pCv, ev);
+        const hit = pyrHitboxes.find(b => pt.x >= b.x1 && pt.x <= b.x2 && pt.y >= b.y1 && pt.y <= b.y2);
+        if (!hit) {
+          pCv.style.cursor = '';
+          if (hoverPyrIdx !== -1) { hoverPyrIdx = -1; renderPyramid(); }
+          hideChartTip(); return;
+        }
+        pCv.style.cursor = 'crosshair';
+        if (hoverPyrIdx !== hit.idx) { hoverPyrIdx = hit.idx; renderPyramid(); }
+        const tot = hit.male + hit.female;
+        const pctT = hit.totalPop > 0 ? ((tot / hit.totalPop) * 100).toFixed(1) : '0.0';
+        const pctM = hit.totalPop > 0 ? ((hit.male / hit.totalPop) * 100).toFixed(1) : '0.0';
+        const pctF = hit.totalPop > 0 ? ((hit.female / hit.totalPop) * 100).toFixed(1) : '0.0';
+        let deltaHtml = '';
+        if (monthIndex > 0 && Number.isFinite(hit.initTot)) {
+          const diff = Math.round(tot - hit.initTot);
+          const sgn = diff >= 0 ? '+' : '';
+          deltaHtml = `<div style="color:#fbbf24;font-size:10px;margin-top:3px;border-top:1px solid rgba(148,163,184,0.2);padding-top:2px;">Vs. Año 0: ${sgn}${fmtNum(diff)} hab (base ${fmtNum(Math.round(hit.initTot))})</div>`;
+        }
+        showChartTip(ev, `<strong style="color:#7dd3fc;display:block;margin-bottom:2px;">Cohorte ${hit.label} años (${hit.mode})</strong>` +
+          `<div><span style="color:#38bdf8;">■ Hombres:</span> <b>${fmtNum(Math.round(hit.male))}</b> (${pctM}%)</div>` +
+          `<div><span style="color:#34d399;">■ Mujeres:</span> <b>${fmtNum(Math.round(hit.female))}</b> (${pctF}%)</div>` +
+          `<div style="color:#e2e8f0;margin-top:2px;">Total franja: <b>${fmtNum(Math.round(tot))}</b> (<b>${pctT}%</b>)</div>${deltaHtml}`);
+      });
+      pCv.addEventListener('mouseleave', () => {
+        pCv.style.cursor = '';
+        if (hoverPyrIdx !== -1) { hoverPyrIdx = -1; renderPyramid(); }
+        hideChartTip();
+      });
+    }
+    const lCv = document.getElementById('liebigCanvas');
+    if (lCv && !lCv._stiHoverBound) {
+      lCv._stiHoverBound = true;
+      lCv.addEventListener('mousemove', ev => {
+        const pt = canvasCoords(lCv, ev);
+        const hit = liebigHitboxes.find(b => pt.x >= b.x1 && pt.x <= b.x2 && pt.y >= b.y1 && pt.y <= b.y2);
+        if (!hit) {
+          lCv.style.cursor = '';
+          if (hoverLiebigIdx !== -1) { hoverLiebigIdx = -1; renderLiebigBarrel(); }
+          hideChartTip(); return;
+        }
+        lCv.style.cursor = 'crosshair';
+        if (hoverLiebigIdx !== hit.idx) { hoverLiebigIdx = hit.idx; renderLiebigBarrel(); }
+        const stTag = hit.isLimiting
+          ? '<div style="color:#fca5a5;font-weight:700;margin-top:3px;">⚠ Duela limitante activa (fija nivel del barril)</div>'
+          : (hit.val < 15 ? '<div style="color:#fca5a5;margin-top:3px;">⚠ Duela en ruptura (&lt;15%)</div>' : '');
+        const thTxt = hit.thresh > 0 ? ` · Umbral ref.: ${hit.thresh}%` : '';
+        showChartTip(ev, `<strong style="color:#7dd3fc;display:block;margin-bottom:2px;">${hit.label}</strong>` +
+          `<div style="color:#94a3b8;font-size:10.2px;">Familia: <b style="color:${hit.color};">${hit.family}</b>${thTxt}</div>` +
+          `<div style="margin-top:2px;">Nivel actual: <b style="color:#fff;font-size:12px;">${hit.val.toFixed(1)}%</b></div>${stTag}`);
+      });
+      lCv.addEventListener('mouseleave', () => {
+        lCv.style.cursor = '';
+        if (hoverLiebigIdx !== -1) { hoverLiebigIdx = -1; renderLiebigBarrel(); }
+        hideChartTip();
+      });
     }
   }
 
@@ -2352,13 +2451,17 @@
       return '#a855f7';
     };
 
+    liebigHitboxes = [];
     staves.forEach((st, i) => {
       const x = padL + i * bw + 1.5, barW = Math.max(4, bw - 3);
       const barH = Math.max(4, (st.val / 100) * usableH), y = botY - barH;
-      const isShort = st.id === lim.id;
+      const isShort = st.id === lim.id, isHov = (hoverLiebigIdx === i);
+      const col = isShort ? '#ef4444' : famColor(st.family);
+      liebigHitboxes.push({ idx: i, x1: x - 1, x2: x + barW + 1, y1: topY - 8, y2: h - 2, label: st.label, family: st.family, val: st.val, thresh: Number(st.thresh) || 0, isLimiting: isShort, color: col });
 
-      c.fillStyle = 'rgba(30, 41, 59, 0.7)'; c.fillRect(x, topY, barW, usableH);
-      c.fillStyle = isShort ? '#ef4444' : famColor(st.family); c.fillRect(x, y, barW, barH);
+      c.fillStyle = isHov ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.7)'; c.fillRect(x, topY, barW, usableH);
+      c.fillStyle = col; c.fillRect(x, y, barW, barH);
+      if (isHov) { c.strokeStyle = '#e0f2fe'; c.lineWidth = 1.2; c.strokeRect(x + 0.5, topY + 0.5, barW - 1, usableH - 1); }
 
       c.fillStyle = isShort ? '#fca5a5' : '#e2e8f0';
       c.font = 'bold 7.2px monospace'; c.textAlign = 'center';
@@ -2382,6 +2485,7 @@
     c.fillStyle = '#38bdf8'; c.fillText('■ Infraest.', 64, 11);
     c.fillStyle = '#fbbf24'; c.fillText('■ Tecnol.', 128, 11);
     c.fillStyle = '#c084fc'; c.fillText('■ Social', 186, 11);
+    bindChartHover();
   }
 
   function renderRainChart() {
