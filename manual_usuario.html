@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Manual de Usuario — Observatorio de Inteligencia HidroTerritorial (v7.2)</title>
+<title>Manual de Usuario — Observatorio de Inteligencia HidroTerritorial (v7.4.0)</title>
 <style>
   :root {
     --navy: #0b1426;
@@ -309,13 +309,13 @@
       <path d="M20 7 C14 16 11 20 11 25 a9 9 0 0 0 18 0 c0-5-3-9-9-18z" fill="#38bdf8"/>
     </svg>
     <span>Guía de Usuario · Observatorio HidroTerritorial</span>
-    <span class="ver">v7.2</span>
+    <span class="ver">v7.4.0</span>
   </div>
   <nav class="topbar-nav">
     <a href="#s1">1. Visión</a>
     <a href="#s2">2. Cabina</a>
-    <a href="#s3">3. Arranque</a>
-    <a href="#s4">4. Capas y Embalses</a>
+    <a href="#s3">3. Unidades</a>
+    <a href="#s4">4. Visor y DHS</a>
     <a href="#s5">5. Matriz POTER</a>
     <a href="#s6">6. Escenarios y PDF</a>
     <a href="#s7">7. Interpretación</a>
@@ -334,7 +334,7 @@
         <div class="hero-kicker">Manual Operativo para Nuevos Usuarios · Compatible SIHCLI-POTER</div>
         <h1>Observatorio de Inteligencia HidroTerritorial</h1>
         <p class="lead">
-          Guía práctica para explorar cuencas reales del IDEAM, diagnosticar presiones hídricas, demográficas y pecuarias, acoplar la red nacional de embalses y simular portafolios de intervención prospectiva (Matriz POTER) a horizonte 2050+.
+          Guía práctica para explorar <strong>2.682 unidades de análisis en 16 niveles</strong> (cuencas hidrográficas IDEAM, entidades territoriales de Antioquia y comunas, corregimientos, barrios y veredas de Medellín), diagnosticar presiones hídricas, demográficas (pirámides 21g y DHS) y pecuarias, acoplar la red nacional de embalses y simular portafolios de intervención con la Matriz POTER.
         </p>
       </div>
       <svg width="68" height="68" viewBox="0 0 64 64" aria-hidden="true">
@@ -344,7 +344,7 @@
       </svg>
     </div>
     <div class="hero-meta">
-      <div class="hero-stat"><span>Unidades Reales</span><strong>115 NSS1 · IDEAM/PostGIS</strong></div>
+      <div class="hero-stat"><span>Unidades de Análisis</span><strong>2.682 · 16 niveles (PostGIS)</strong></div>
       <div class="hero-stat"><span>Embalses Colombia</span><strong>29 estratégicos (IDEAM)</strong></div>
       <div class="hero-stat"><span>Motor Prospectivo</span><strong>Matriz POTER (6 familias)</strong></div>
       <div class="hero-stat"><span>Entregables</span><strong>Fichas, Gantt y Comparador PDF</strong></div>
@@ -386,11 +386,11 @@
           <rect x="8" y="16" width="162" height="82" rx="9" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
           <text x="89" y="39" fill="#7dd3fc" font-size="11" font-weight="700" text-anchor="middle">PASO 1 · CONECTAR</text>
           <text x="89" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Pegar llave Supabase</text>
-          <text x="89" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Listar 115 cuencas IDEAM</text>
+          <text x="89" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">2.682 unidades (16 niv.)</text>
           <line x1="170" y1="57" x2="192" y2="57" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
 
           <rect x="194" y="16" width="162" height="82" rx="9" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
-          <text x="275" y="39" fill="#6ee7b7" font-size="11" font-weight="700" text-anchor="middle">PASO 2 · CARGAR CUENCA</text>
+          <text x="275" y="39" fill="#6ee7b7" font-size="11" font-weight="700" text-anchor="middle">PASO 2 · CARGAR UNIDAD</text>
           <text x="275" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Rasters + Capas Reales</text>
           <text x="275" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Embalses + Pecuario + RURH</text>
           <line x1="356" y1="57" x2="378" y2="57" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
@@ -412,7 +412,7 @@
           <text x="832" y="58" fill="#e2e8f0" font-size="10.5" text-anchor="middle">Comparador Multi-Escenario</text>
           <text x="832" y="74" fill="#94a3b8" font-size="9.5" text-anchor="middle">Ficha Territorial + Gantt PDF</text>
         </svg>
-        <div class="diagram-cap">Flujo recomendado de trabajo para auditar cualquier cuenca en 10 a 15 minutos.</div>
+        <div class="diagram-cap">Flujo recomendado de trabajo para auditar cualquier unidad de análisis en 10 a 15 minutos.</div>
       </div>
     </section>
 
@@ -441,7 +441,7 @@
           <rect x="26" y="136" width="331" height="24" rx="4" fill="#1e293b"/>
           <text x="36" y="152" fill="#e0f2fe" font-size="10">Controles: Iniciar · Paso +1 · Reiniciar · ↺ Valores Reales · Vel.</text>
           <rect x="26" y="166" width="331" height="96" rx="4" fill="#082f49" stroke="#0284c7" stroke-dasharray="4 3"/>
-          <text x="191" y="208" fill="#bae6fd" font-size="12" font-weight="700" text-anchor="middle">MAPA INTERACTIVO DE LA CUENCA</text>
+          <text x="191" y="208" fill="#bae6fd" font-size="12" font-weight="700" text-anchor="middle">MAPA DE LA UNIDAD DE ANÁLISIS</text>
           <text x="191" y="226" fill="#7dd3fc" font-size="10" text-anchor="middle">Coberturas · Embalses · Predios · Estaciones · Drenaje</text>
           <rect x="26" y="268" width="331" height="32" rx="4" fill="#172554" stroke="#3b82f6"/>
           <text x="191" y="288" fill="#93c5fd" font-size="10.2" text-anchor="middle">Perfil Longitudinal Multicapa (DEM + Acuífero + PPAM)</text>
@@ -486,7 +486,7 @@
 
       <h3>El principio del Barril de Liebig (4 pilares)</h3>
       <p>
-        Al igual que un barril solo retiene agua hasta la altura de su duela más corta, la capacidad real de soporte de una cuenca no depende de su mejor indicador, sino de su <strong>duela más débil</strong>. El sistema evalúa 12 duelas agrupadas en 4 familias:
+        Al igual que un barril solo retiene agua hasta la altura de su duela más corta, la capacidad real de soporte de una unidad de análisis no depende de su mejor indicador, sino de su <strong>duela más débil</strong>. El sistema evalúa 12 duelas agrupadas en 4 familias:
       </p>
       <div class="grid-4 avoid-break">
         <div class="card emerald">
@@ -511,43 +511,31 @@
     <section class="sec page-break" id="s3">
       <div class="sec-hdr">
         <span class="sec-num">3</span>
-        <h2>Arranque rápido en 5 minutos (Cuenca Real IDEAM)</h2>
+        <h2>Unidades de análisis y arranque rápido en 5 minutos</h2>
       </div>
       <p>
-        Al abrir el Observatorio por primera vez verás la plantilla pedagógica <em>Cuenca Cortiocho (50 km²)</em>. Para trabajar con una cuenca real de Antioquia o Colombia sigue estos cinco pasos:
+        Al abrir el Observatorio verás la plantilla pedagógica <em>Cuenca Cortiocho (50 km²)</em>. Para trabajar con territorio real, la plataforma adopta el concepto general de <strong>unidad de análisis</strong>: <strong>2.682 polígonos</strong> organizados en <strong>16 escalas</strong> y tres jerarquías (además de permitir cargar cualquier archivo <code>.geojson</code> propio):
       </p>
-
+      <table class="tbl avoid-break">
+        <thead>
+          <tr><th>Grupo en el selector</th><th>Niveles disponibles (unidades)</th><th>Escalas</th><th>Total</th><th>Tipo de frontera</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Cuencas IDEAM</strong></td><td>AH (2), ZH (7), SZH (28), NSS1 (115), NSS2 (422), NSS3 (1.614)</td><td>6</td><td><strong>2.188</strong></td><td>Cuenca cerrada</td></tr>
+          <tr><td><strong>Territorio Maestro (Antioquia)</strong></td><td>Departamento (1), Regiones (2), Autoridades CAR (4), Subregiones (9), Territoriales CAR (18), Municipios (125)</td><td>6</td><td><strong>159</strong></td><td>Límite abierto</td></tr>
+          <tr><td><strong>Medellín (Urbano / Rural)</strong></td><td>Comunas (16), Corregimientos (5), Barrios (261), Veredas (53)</td><td>4</td><td><strong>335</strong></td><td>Límite abierto</td></tr>
+          <tr><td><strong>Total catálogo PostGIS</strong></td><td>Jerarquía hidrográfica, político-administrativa y barrial/veredal</td><td><strong>16</strong></td><td><strong>2.682</strong></td><td>Multiescala</td></tr>
+        </tbody>
+      </table>
+      <div class="callout avoid-break">
+        <strong>Cuenca cerrada vs. unidad territorial abierta:</strong> reservamos el término <em>cuenca</em> para los seis niveles hidrográficos del IDEAM, donde toda la escorrentía converge hacia un punto de salida. En municipios, comunas, corregimientos, barrios, veredas o jurisdicciones CAR, los bordes son administrativos (el agua entra y sale por fuera del polígono); en barrios urbanos servidos por acueducto metropolitano externo, el caudal concesionado interno (RURH) puede ser <code>0 m³/s</code>.
+      </div>
       <div class="steps">
-        <div class="step">
-          <div class="step-n">1</div>
-          <div>
-            <strong>Conectar a Supabase PostGIS (una sola vez por navegador):</strong> En la columna derecha (<span class="ui">Cabina Territorial → Territ.</span>), baja a la caja <em>Cuencas Reales IDEAM (Supabase PostGIS)</em>, pega tu clave <em>anon / publishable</em> y pulsa <span class="ui">Conectar</span>. La llave queda guardada localmente en tu navegador (política RLS de solo lectura) y en futuras visitas se conectará sola.
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-n">2</div>
-          <div>
-            <strong>Buscar y elegir la cuenca:</strong> En <em>Nivel IDEAM</em> selecciona <strong>NSS1 (115)</strong> y escribe parte del nombre o código en <em>Filtrar nombre / cód.</em> (por ejemplo: <code>Aburrá</code>, <code>Grande</code>, <code>Nare</code> o <code>Cocorná</code>). Elígela en el desplegable <em>Cuenca disponible</em>.
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-n">3</div>
-          <div>
-            <strong>Verificar rasters reales y cargar:</strong> Deja marcada la casilla <strong>☑ Rasters reales (Cob+DEM+PPAM)</strong> con la fuente <em>Cob25m Corine 1–13</em> y pulsa <span class="ui green">Cargar cuenca real</span>. En 2–4 segundos el sistema recalibra área, elevación, lluvia, población DANE, carga pecuaria y embalses reales.
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-n">4</div>
-          <div>
-            <strong>Leer el diagnóstico del Año 0 (2026):</strong> Revisa la barra de 6 KPIs. Ahí verás de inmediato el arquetipo detectado (<em>Metropolitano</em>, <em>Mixto Rururbano</em> o <em>Rural</em>), la población base, cobertura PTAP, <code>ISTI</code>, <code>OD</code> del río y el <strong>Factor Limitante</strong> inicial.
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-n">5</div>
-          <div>
-            <strong>Simular en el tiempo:</strong> Ajusta la velocidad (<span class="ui">Vel. 6/s → 30/s</span> si quieres correr rápido a 25 años) y pulsa <span class="ui">Iniciar</span>. Usa <span class="ui">Paso +1</span> para avanzar mes a mes o <span class="ui amber">↺ Valores Reales</span> cuando quieras regresar limpio al Año 0 de la cuenca activa.
-          </div>
-        </div>
+        <div class="step"><div class="step-n">1</div><div><strong>Conectar a Supabase PostGIS (una sola vez por navegador):</strong> en <span class="ui">Cabina Territorial → Territ. → Unidades de Análisis (Supabase PostGIS)</span>, pega tu llave de solo lectura (RLS) y pulsa <span class="ui">Conectar</span>.</div></div>
+        <div class="step"><div class="step-n">2</div><div><strong>Elegir escala y unidad de análisis:</strong> selecciona una <em>Escala territorial</em> (por ejemplo <strong>NSS1 (115)</strong>, <strong>Municipios (125)</strong>, <strong>Comunas (16)</strong>, <strong>Barrios (261)</strong> o <strong>Veredas (53)</strong>), filtra por nombre o código (ej. <em>Aburrá</em>, <em>Guarne</em>, <em>Poblado</em>, <em>Conquistadores</em>, <em>Palmitas</em>) y escógela en <em>Unidad disponible</em>.</div></div>
+        <div class="step"><div class="step-n">3</div><div><strong>Elegir coberturas y cargar:</strong> selecciona <strong>Cob25m Corine 1–13</strong> (Centro de Antioquia, sin nubes) o <strong>Cob2026 GEE Dynamic World</strong> (todo Antioquia), deja marcada <strong>☑ Rasters reales (Cob+DEM+PPAM)</strong> y pulsa <span class="ui">Cargar unidad de análisis</span>.</div></div>
+        <div class="step"><div class="step-n">4</div><div><strong>Leer el diagnóstico del Año 0 (2026):</strong> revisa las 6 tarjetas superiores (arquetipo, población, altura media en pisos, DHS y <code>h/v</code>, PTAP/acuífero, ISTI/OD/PM2.5 y factor limitante). Haz clic en <span class="ui">i</span> junto a <em>POBLACIÓN · DHS</em> para abrir la nota metodológica con telemetría en vivo.</div></div>
+        <div class="step"><div class="step-n">5</div><div><strong>Simular o seguir el Taller Guiado:</strong> ajusta la velocidad (<span class="ui">Vel. 6/s → 30/s</span>) y pulsa <span class="ui">Iniciar</span> o <span class="ui">Paso +1</span>. Si prefieres un recorrido guiado con verificación automática y <em>Modo Tutor</em>, abre <span class="ui">🎓 Taller Guiado</span> (8 pasos) en la barra superior.</div></div>
       </div>
 
       <div class="callout warn avoid-break">
@@ -567,12 +555,18 @@
           <tr><th>Botón de Vista</th><th>Qué muestra en el lienzo</th><th>Uso práctico recomendado</th></tr>
         </thead>
         <tbody>
-          <tr><td><span class="ui">Mapa Base (18 capas)</span></td><td>Coberturas reales, área urbana, bosques, drenaje, bocatomas, predios y embalses.</td><td>Vista principal durante la simulación y lectura del territorio.</td></tr>
-          <tr><td><span class="ui">Coberturas (GEE)</span></td><td>Desglose nativo de coberturas satelitales (Dynamic World / Corine).</td><td>Auditar mosaico de pastos, bosques, cultivos y huella urbana.</td></tr>
-          <tr><td><span class="ui">Acuífero + Pozos</span></td><td>Zona saturada hidrogeológica, recarga y conos de abatimiento por bombeo.</td><td>Evaluar presión sobre agua subterránea y vulnerabilidad en estiaje.</td></tr>
-          <tr><td><span class="ui">Relieve (DEM)</span></td><td>Hipsometría real (msnm) desde cabeceras hasta desembocadura.</td><td>Entender gradiente altitudinal, pisos térmicos y ubicación de embalses.</td></tr>
-          <tr><td><span class="ui">Lluvia (PPAM)</span></td><td>Gradiente espacial de precipitación media anual (mm/año) y anomalía ENSO.</td><td>Identificar zonas productoras de agua y sectores secos en El Niño.</td></tr>
-          <tr><td><span class="ui">Zonas Holdridge</span></td><td>Zonas de vida ecológicas derivadas de biotemperatura y lluvia real.</td><td>Definir pertinencia ecológica de restauración y coberturas.</td></tr>
+          <tr><td><span class="ui">Mapa Base (18 capas)</span></td><td>Coberturas reales, área urbana, bosques, drenaje, bocatomas, predios y nodos del modelo.</td><td>Vista general para lectura integral y simulación.</td></tr>
+          <tr><td><span class="ui">Coberturas (GEE)</span></td><td>Desglose nativo satelital (Corine 25m 1–13 o GEE Dynamic World) sin capas distractoras.</td><td>Auditar composición real del suelo y su clase nativa al pasar el cursor.</td></tr>
+          <tr><td><span class="ui">Acuífero + Pozos</span></td><td>Zona saturada hidrogeológica, recarga, pozos profundos y conos de abatimiento por bombeo.</td><td>Evaluar presión subterránea y nivel freático local.</td></tr>
+          <tr><td><span class="ui">Relieve (DEM)</span></td><td>Hipsometría real (m s. n. m.) desde cabeceras hasta zonas bajas.</td><td>Consultar cota y pendiente local (<code>%</code> y <code>°</code>) mediante hover.</td></tr>
+          <tr><td><span class="ui">Lluvia (PPAM)</span></td><td>Gradiente espacial de precipitación media anual (mm/año) y ajuste climático/ENSO.</td><td>Detectar zonas de mayor oferta pluvial y anomalías secas o húmedas.</td></tr>
+          <tr><td><span class="ui">Isocronas Puente</span></td><td>Bandas de distancia relativa hacia el puente o centralidad del modelo.</td><td>Lectura esquemática de accesibilidad interna.</td></tr>
+          <tr><td><span class="ui">Zonas Holdridge</span></td><td>Zonas de vida ecológicas derivadas de biotemperatura interpolada y lluvia local.</td><td>Contextualizar vocación ecológica y restauración (SbN).</td></tr>
+          <tr><td><span class="ui">Escuelas Rurales</span></td><td>Sedes educativas rurales georreferenciadas (GIS) y catálogo departamental.</td><td>Inspeccionar equipamiento educativo y abrir su resumen.</td></tr>
+          <tr><td><span class="ui">Red Vial</span></td><td>Tramos viales de Antioquia (Tipos 1 a 5) dentro de la unidad de análisis.</td><td>Evaluar conectividad, longitud vial y resumen por categoría.</td></tr>
+          <tr><td><span class="ui">Conservación + Hídrica</span></td><td>Vista exclusiva con Áreas Protegidas SIDAP, predios de conservación y red hídrica.</td><td>Contrastar blindaje legal rígido frente a acuerdos voluntarios/PSA.</td></tr>
+          <tr><td><span class="ui">Áreas Urbanas</span></td><td>Vista exclusiva con cabeceras, centros poblados y expansión simulada en coral.</td><td>Seguir la huella urbana impulsada por demanda de viviendas (<code>ΔV</code>).</td></tr>
+          <tr><td><span class="ui">Zonas Verdes AMVA</span></td><td>Zonas verdes públicas de 8 municipios del Valle de Aburrá (sin Caldas ni La Estrella) y <code>m²/hab</code>.</td><td>Consultar oferta de espacio verde (clic en polígono y Top 10).</td></tr>
         </tbody>
       </table>
 
@@ -587,6 +581,39 @@
         </div>
       </div>
 
+      <h3>Inspección al pasar el cursor (hover), Modo Estudio y nitidez HiDPI</h3>
+      <div class="grid-3 avoid-break">
+        <div class="card hl"><strong class="title">Hover contextual en el mapa</strong>Mueve el puntero sobre la unidad de análisis para ver coordenadas (<code>lat, lon</code>), celda <code>(c, r)</code>, datos propios de la vista activa (pendiente en DEM, PPAM con ENSO, Holdridge, código nativo GEE, acuífero/abatimiento), nodos del modelo y vectores encendidos (bocatomas, cabeceras, centros poblados, drenajes, estaciones, RURH y predios).</div>
+        <div class="card emerald"><strong class="title">Hover en Pirámide y Barril</strong>En la <strong>Pirámide Etaria Viva</strong> muestra cohorte exacta, Hombres, Mujeres, Total (<code>hab</code> y <code>%</code>) y delta vs. Año 0 al simular. En el <strong>Barril de Liebig</strong> revela el nombre completo de las 16 duelas (sin recortes), familia, porcentaje exacto, umbral de referencia y alerta limitante o de ruptura (<code>&lt;15%</code>).</div>
+        <div class="card violet"><strong class="title">Modo Estudio y HiDPI 2×/3×</strong>Tanto <span class="ui">Pantalla 100%</span> como expandir (<span class="ui">⤢</span>) ajustan mapa y perfil en proporción exacta <code>3:2</code> al 100% del alto útil. El lienzo se dibuja a <strong>1584×1056 (2×)</strong> y sube automáticamente a <strong>2376×1584 (3×)</strong> al acercar, manteniendo nitidez en textos y curvas (al cambiar a Conway o CuencaLab restaura <code>792×528</code>).</div>
+      </div>
+      <table class="tbl avoid-break">
+        <thead><tr><th>Control / Atajo</th><th>Acción en el visor espacial</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Rueda</strong> / <code>+</code> / <code>−</code></td><td>Zoom continuo (<code>100%</code> a <code>600%</code>) centrado en el cursor.</td></tr>
+          <tr><td><strong>Clic izquierdo + arrastrar</strong> (zoom &gt;100%)</td><td>Paneo directo horizontal y vertical (umbral <code>5 px</code>; un clic corto sigue inspeccionando). Con herramientas de dibujo/pintura usa clic derecho/central, <code>Espacio</code> + arrastrar o el botón <span class="ui">Mover</span>.</td></tr>
+          <tr><td><code>← ↑ → ↓</code> (con <code>Shift</code>: rápido)</td><td>Desplazamiento preciso en X/Y (<code>90 px</code> o <code>220 px</code> por pulsación) cuando hay zoom activo.</td></tr>
+          <tr><td><code>P</code> / <span class="ui">Perfil fijo</span></td><td>Ancla o suelta una copia sincronizada del perfil en la base al acercar (mantiene hover en perfiles trazados manualmente; desactívalo si quieres acercarte dentro del perfil original).</td></tr>
+          <tr><td><code>H</code> / <span class="ui">Ocultar paneles (H)</span></td><td>En modo expandido oculta barras y leyendas para maximizar el mapa y deja una píldora flotante arriba a la derecha.</td></tr>
+          <tr><td><code>0</code> / <span class="ui">1:1</span> &nbsp;·&nbsp; <code>Esc</code></td><td><code>0</code> restablece zoom a 100% y centra el mapa; <code>Esc</code> sale de pantalla completa (si no estás trazando un perfil).</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Demografía viva (21g), ocupación dinámica O(t) y altura en pisos (DHS)</h3>
+      <p>
+        La mancha urbana y la necesidad de altura no las dicta únicamente la población (<strong>P</strong>), sino el número de <strong>viviendas/hogares (V = P / O)</strong>, donde <strong>O(t)</strong> es la ocupación promedio (<code>hab/viv</code>), que desciende suavemente durante la simulación por desdoblamiento de hogares desde una base DANE ECV (<strong>2.9</strong> urbano, <strong>3.0</strong> mixto y <strong>3.1</strong> rural) con calibración específica <strong>ECV Medellín 2025</strong> en <strong>Palmitas (1.68)</strong>, <strong>El Poblado (2.36)</strong>, <strong>Laureles–Estadio (2.61)</strong> y <strong>Castilla (2.63)</strong>:
+      </p>
+      <div class="callout avoid-break" style="text-align:center;font-family:Georgia,serif;font-size:13.5px;">
+        P = V × O = (A<sub>urb</sub> · F · d<sub>v</sub>) · O &nbsp;&rArr;&nbsp; <strong>F = P / (O · d<sub>v</sub> · A<sub>urb</sub>)</strong>
+        <div style="font-family:system-ui,sans-serif;font-size:11px;color:#475569;margin-top:4px;">
+          Con <code>d<sub>v</sub> = 66.7 viv/(ha·piso)</code> (DENSURBAM <code>1.5·V / (100·A)</code>). Altura efectiva sobre huella construida <strong>IO</strong> (30% / 22% / 15%) y altura sostenible sobre <strong>APH</strong> (42% / 32% / 25%), calibradas con DENSURBAM 2017 (874 unidades base AMVA). Densidades, <code>h/v</code> y pisos se reportan a <strong>1 decimal</strong>.
+        </div>
+      </div>
+      <div class="grid-2 avoid-break">
+        <div class="card hl"><strong class="title">Pirámides 21g y arquetipos</strong>En Medellín la pirámide carga de forma determinista con <strong>21 grupos quinquenales (H/M)</strong>: distintivo verde <strong>DANE 21g</strong> (comunas, corregimientos y barrios) o ámbar <strong>Heredada 21g</strong> (veredas rurales); las demás unidades usan <strong>10 grupos</strong>. Las comunas y barrios de Medellín se fijan como <strong>Urbano</strong> (<code>urbanFrac = 1.0</code>) y las veredas con <code>urbanFrac = 0</code> permanecen siempre en <strong>Muy Rural</strong>.</div>
+        <div class="card amber"><strong class="title">Nota desplegable interactiva y expansión ΔV</strong>Haz clic en el ícono <span class="ui">i</span> de <strong>POBLACIÓN · DHS</strong> (o en el <span class="ui">Glosario</span>) para abrir la nota metodológica completa con 5 tarjetas de telemetría en vivo y la tabla DENSURBAM 2017 de uso real del suelo. Al simular, la expansión horizontal (celdas coral) responde al aumento neto de viviendas (<code>ΔV</code>).</div>
+      </div>
+
       <h3>Red Estratégica de Embalses de Colombia (<span class="ui">💧 Embalses</span>)</h3>
       <p>
         El Observatorio integra la capa vectorial oficial de embalses de Colombia (<strong>IDEAM DHIME / IGAC</strong>) cruzada con la tabla maestra técnica de volúmenes, cotas de operación y caudales.
@@ -594,7 +621,7 @@
       <div class="grid-2 avoid-break">
         <div class="card hl">
           <strong class="title">Acoplamiento automático al motor</strong>
-          Al cargar una cuenca que contiene embalses (por ejemplo, <em>Riogrande II · 137 Mm³</em> en R. Grande - Chico, o <em>Piedras Blancas · 0,95 Mm³</em> en Río Aburrá), el sistema dibuja el polígono oficial en cian y acopla automáticamente su <strong>Volumen Útil real</strong> para regular estiajes. Los embalses cercanos fuera de la cuenca aparecen como referencia regional (<code>[reg.]</code>).
+          Al cargar una unidad de análisis que contiene embalses (por ejemplo, <em>Riogrande II · 137 Mm³</em> en R. Grande - Chico, o <em>Piedras Blancas · 0,95 Mm³</em> en Río Aburrá), el sistema dibuja el polígono oficial en cian y acopla automáticamente su <strong>Volumen Útil real</strong> para regular estiajes. Los embalses cercanos fuera de la cuenca aparecen como referencia regional (<code>[reg.]</code>).
         </div>
         <div class="card">
           <strong class="title">Visor Nacional y Ficha PDF</strong>
@@ -659,7 +686,7 @@
           <tr>
             <td><strong>2. Stress-Test El Niño Recurrente</strong></td>
             <td>4 eventos · $0M</td>
-            <td><strong>Prueba de vulnerabilidad climática:</strong> somete la cuenca sin medidas a dos eventos El Niño severos (2029 y 2037) y +1,5 °C.</td>
+            <td><strong>Prueba de vulnerabilidad climática:</strong> somete la unidad de análisis sin medidas a dos eventos El Niño severos (2029 y 2037) y +1,5 °C.</td>
           </tr>
           <tr>
             <td><strong>3. Pacto Hídrico + Stress-Test Climático</strong></td>
@@ -685,7 +712,7 @@
         <h2>Comparador Multi-Escenario, Congelar A y Reportes PDF</h2>
       </div>
       <p>
-        La fuerza del Observatorio está en comparar trayectorias alternativas de la misma cuenca al mismo año horizonte (por ejemplo, <strong>Año 26 · 2052</strong>):
+        La fuerza del Observatorio está en comparar trayectorias alternativas de la misma unidad de análisis al mismo año horizonte (por ejemplo, <strong>Año 26 · 2052</strong>):
       </p>
 
       <div class="grid-3 avoid-break">
@@ -779,8 +806,8 @@
         <h2>Preguntas frecuentes y trucos prácticos</h2>
       </div>
       <div class="faq-item">
-        <strong>1. Cambié de cuenca, pero el botón de Matriz POTER sigue con intervenciones de la cuenca anterior.</strong>
-        La Matriz POTER conserva tu programación activa hasta que elijas otra. Antes de simular una nueva cuenca, abre <span class="ui amber">📅 Matriz POTER</span>, selecciona el portafolio adecuado (<em>0. Tendencial</em> o <em>4. Cuenca Abastecedora</em>) y pulsa <span class="ui green">Cargar Portafolio</span>.
+        <strong>1. Cambié de unidad de análisis, pero la Matriz POTER conserva intervenciones de la anterior.</strong>
+        La Matriz POTER conserva tu programación activa hasta que elijas otra. Antes de simular una nueva unidad de análisis, abre <span class="ui amber">📅 Matriz POTER</span>, selecciona el portafolio adecuado (<em>0. Tendencial</em> o <em>4. Cuenca Abastecedora</em>) y pulsa <span class="ui green">Cargar Portafolio</span>.
       </div>
       <div class="faq-item">
         <strong>2. ¿Cuál es la diferencia entre «Reiniciar» y «↺ Valores Reales»?</strong>
@@ -791,18 +818,30 @@
         Vienen apagados por defecto para mantener limpia la cartografía. Si deseas analizar vectores de crecimiento desde cabeceras y centros poblados, activa la casilla <em>Halos semillas urbanas</em> dentro de la tarjeta <em>Motor Demográfico Real</em> en la columna derecha.
       </div>
       <div class="faq-item">
-        <strong>4. ¿Por qué cayó la población al simular una cuenca que tiene mucha agua (IUA bajo)?</strong>
+        <strong>4. ¿Por qué cayó la población en una unidad de análisis con mucha agua (IUA bajo)?</strong>
         Revisa la tarjeta <em>1er Límite Superado</em>. Aunque el río tenga caudal abundante, si la <strong>Capacidad PTAP</strong> inicial está por debajo del umbral (ej. 51%), el <em>Freno Liebig</em> restringe la población sostenida hasta que programas ampliación de PTAP en la Matriz POTER.
       </div>
       <div class="faq-item">
         <strong>5. ¿Cómo comparto un análisis completo con un equipo directivo o consejo de cuenca?</strong>
         Guarda 3 o 4 escenarios comparables (<em>Tendencial</em>, <em>Stress Climático</em> y <em>Portafolio Intervenido</em>), exporta la <strong>Ficha Comparativa PDF</strong> desde <span class="ui">📊 Escenarios</span>, el <strong>Cronograma POTER PDF</strong> y la <strong>Ficha de Diagnóstico Socio-Ecosistémico</strong>. Los tres documentos están formateados para impresión directa sin bordes ni menús.
       </div>
+      <div class="faq-item">
+        <strong>6. ¿Qué diferencia hay entre analizar una cuenca IDEAM y un municipio, comuna, barrio o vereda?</strong>
+        Las seis escalas del IDEAM (AH a NSS3) son <em>cuencas hidrográficas cerradas</em>. Los demás niveles (Territorio Maestro de Antioquia y Medellín Urbano/Rural) son <em>unidades de análisis abiertas</em>: sus fronteras son administrativas o institucionales, por lo que pueden importar agua potable desde embalses externos y registrar RURH interno cercano a cero.
+      </div>
+      <div class="faq-item">
+        <strong>7. ¿Por qué un barrio con edificios altos puede mostrar 1.0 piso o menos altura de la que se observa en campo?</strong>
+        El modelo estima la altura residencial equivalente a partir de la población <em>residente</em> (<code>V = P / O</code>) y un <code>IO</code> promedio por arquetipo. En sectores predominantemente comerciales, hoteleros o industriales (por ejemplo, el barrio El Poblado 1418 frente a toda la Comuna 14), o donde predominan apartamentos amplios y torres aisladas con bajo <code>IO</code>, la altura física total supera la cota residencial. Haz clic en <span class="ui">i</span> de <em>POBLACIÓN · DHS</em> para ver el detalle.
+      </div>
+      <div class="faq-item">
+        <strong>8. ¿Cómo me muevo por el mapa al hacer zoom sin perder de vista el perfil?</strong>
+        Con zoom superior a <code>100%</code> puedes arrastrar directamente con clic izquierdo (o usar clic derecho/central, <code>Espacio</code> + arrastrar o las flechas <code>← ↑ → ↓</code>). El botón <span class="ui">Perfil fijo</span> (tecla <code>P</code>) mantiene el perfil anclado en la parte inferior; desactívalo si quieres acercarte dentro del perfil original.
+      </div>
     </section>
   </div>
 
   <footer class="doc-ft">
-    <span><strong>Observatorio de Inteligencia HidroTerritorial (v7.2)</strong> · Compatible SIHCLI-POTER · Corporación CuencaVerde</span>
+    <span><strong>Observatorio de Inteligencia HidroTerritorial (v7.4.0)</strong> · Compatible SIHCLI-POTER · Corporación CuencaVerde</span>
     <span>Documento autocontenido · Listo para consulta en línea o impresión PDF</span>
   </footer>
 </main>

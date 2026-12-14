@@ -4,7 +4,7 @@
 <meta name="google" content="notranslate" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Observatorio de Vida Artificial y Seguridad Territorial v7.2</title>
+<title>Observatorio de Vida Artificial y Seguridad Territorial v7.4.0</title>
 
 <style>
 
@@ -625,7 +625,7 @@
       <img src="https://ldunpssoxvifemoyeuac.supabase.co/storage/v1/object/public/imagenes/CuencaVerdeLogo_V1.JPG" alt="Logo CuencaVerde" />
     </div>
     <div class="brand">
-      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v7.2</span></h1>
+      <h1>Observatorio de Vida Artificial y Sistemas Complejos <span class="version-tag">v7.4.0</span></h1>
       <p>Autómatas celulares, ecohidrología espacial, hidrogeología de pozos y Barril de Liebig</p>
     </div>
   </div>
@@ -984,7 +984,7 @@
 
         <!-- CONECTOR SUPABASE POSTGIS: CUENCAS REALES IDEAM (v5.1) -->
         <details class="guide-drawer" open style="margin-top:8px;">
-          <summary>Cuencas Reales IDEAM (Supabase PostGIS)</summary>
+          <summary>Unidades de Análisis (Supabase PostGIS)</summary>
           <div class="guide-content">
             <div style="display:flex; gap:5px; margin-bottom:6px;">
               <input type="password" id="stiSupaKey" placeholder="Pega tu llave anon / publishable" style="flex:1; min-width:0;" />
@@ -1045,7 +1045,7 @@
                   <input type="checkbox" id="stiSupaEmpty" /><span>Lienzo vacío</span>
                 </label>
               </div>
-              <button class="btn sm success" id="btnSupaLoad" style="width:100%; justify-content:center;">Cargar cuenca real</button>
+              <button class="btn sm success" id="btnSupaLoad" style="width:100%; justify-content:center;">Cargar unidad de análisis</button>
             </div>
 
             <div id="stiSupaStatus" style="font-size:0.72rem; color:#93a7c6; margin-top:4px; line-height:1.3;">
@@ -1417,7 +1417,7 @@
 </main>
 
 <footer class="app-footer">
-  <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial v7.2 · Compatible SIHCLI-POTER</span>
+  <span>Observatorio de Vida Artificial, Ecohidrología y Seguridad Territorial v7.4.0 · Compatible SIHCLI-POTER</span>
   <span class="author-sign">omejiar-2026</span>
 </footer>
 
@@ -1439,7 +1439,7 @@
 <script src="sti_hidro_pecuaria.js?v=7.3.1"></script>
 <script src="sti_servicios.js?v=7.3.1"></script>
 <script src="sti_narrativa.js?v=7.3.1"></script>
-<script src="sti_helpers.js?v=7.3.9"></script>
+<script src="sti_helpers.js?v=7.4.0"></script>
 <script src="sti_areas_protegidas.js?v=7.3.1"></script>
 <script src="sti_directorio_conservacion.js?v=7.3.1"></script>
 <script src="sti_infra_saneamiento.js?v=7.3.1"></script>
@@ -1560,7 +1560,7 @@
     if (!anchor || !anchor.parentElement) return;
     const a = document.createElement('a');
     a.id = 'btnManualUsuario';
-    a.href = 'manual_usuario.html';
+    a.href = 'manual_usuario.html?v=7.4.0';
     a.target = '_blank';
     a.rel = 'noopener';
     a.className = 'btn sm';
@@ -1573,6 +1573,6 @@
   setInterval(mountManualBtn, 2000);
 })();
 </script>
-<script src="sti_taller_sti.js?v=7.3.1"></script>
+<script src="sti_taller_sti.js?v=7.4.0"></script>
 </body>
 </html>

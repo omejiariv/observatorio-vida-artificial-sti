@@ -201,7 +201,7 @@
       modalEl.innerHTML = `
         <div id="stiGlossaryBox">
           <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(56,189,248,0.3); padding-bottom:8px; margin-bottom:10px;">
-            <strong style="font-size:14px; color:#7dd3fc;">📖 Guía de Indicadores y Variables del Modelo (v7.1)</strong>
+            <strong style="font-size:14px; color:#7dd3fc;">📖 Guía de Indicadores y Variables del Modelo (v7.4.0)</strong>
             <button type="button" id="btnCloseGloss" class="btn sm" style="font-size:11px;">Cerrar ✕</button>
           </div>
           ${GLOSSARY.map(g => `
@@ -236,7 +236,7 @@
   function decorateLabels() {
     const targets = document.querySelectorAll('span, div, label, summary, strong, h3, h4');
     targets.forEach(el => {
-      if (el.dataset.stiHelperDone || el.closest('#stiGlossaryModal, #stiHelpPopover, #stiNoteModal, #stiMapHoverTip, #stiChartHoverTip')) return;
+      if (el.dataset.stiHelperDone || el.closest('#stiGlossaryModal, #stiHelpPopover, #stiNoteModal, #stiMapHoverTip, #stiChartHoverTip, #stiTallerDrawer')) return;
       if (el.children.length > 1) return;
       const txt = (el.textContent || '').trim();
       if (!txt || txt.length > 62) return;
